@@ -141,3 +141,38 @@ describe('Firebase config parsing & URL codec', () => {
     expect(decodeConfigFromUrl(encoded)).toEqual(parsed);
   });
 });
+
+describe('Swedish popularity meters (10y & 70y)', () => {
+  it('returns valid 1..5 scores for every built-in name and distinguishes modern vs classic Swedish trends', async () => {
+    const { getNamePopularity } = await import('../data/popularity');
+
+    for (const entry of BABY_NAMES) {
+      const pop = getNamePopularity(entry);
+      expect(pop).not.toBeNull();
+      expect(pop!.recent10y).toBeGreaterThanOrEqual(1);
+      expect(pop!.recent10y).toBeLessThanOrEqual(5);
+      expect(pop!.last70y).toBeGreaterThanOrEqual(1);
+      expect(pop!.last70y).toBeLessThanOrEqual(5);
+    }
+
+    const alma = BABY_NAMES.find((n) => n.id === 'alma')!;
+    const anders = BABY_NAMES.find((n) => n.id === 'anders')!;
+    const freydis = BABY_NAMES.find((n) => n.id === 'freydis')!;
+
+    expect(getNamePopularity(alma)!.recent10y).toBe(5);
+    expect(getNamePopularity(anders)!.recent10y).toBeLessThanOrEqual(2);
+    expect(getNamePopularity(anders)!.last70y).toBe(5);
+    expect(getNamePopularity(freydis)!.recent10y).toBe(1);
+    expect(getNamePopularity(freydis)!.last70y).toBe(1);
+
+    const custom = customRecordToBabyName({
+      id: 'custom-majlis',
+      name: 'Majlis',
+      gender: 'flicka',
+      meaning: 'Test',
+      addedBy: 'u1',
+      createdAt: Date.now(),
+    });
+    expect(getNamePopularity(custom)).toBeNull();
+  });
+});

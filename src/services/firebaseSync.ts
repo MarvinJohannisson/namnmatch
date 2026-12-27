@@ -170,7 +170,21 @@ export async function joinCoupleRoom(
 
   const { client, uid } = await ensureFirebaseClient(config);
   const roomRef = doc(client.db, 'rooms', roomCode);
-  const snap = await getDoc(roomRef);
+  let snap;
+  try {
+    snap = await getDoc(roomRef);
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code ?? '')
+        : '';
+    if (code.includes('permission-denied')) {
+      throw new Error(
+        `Parrummet ${roomCode} har redan två anslutna enheter (vanligt om länken först öppnades i Messenger/Safari och sedan som hemskärmsapp). Be din sambo trycka på "Frigör plats för ny enhet" i parrummet och försök igen.`,
+      );
+    }
+    throw err;
+  }
 
   if (!snap.exists()) {
     throw new Error(`Hittade inget parrum med koden ${roomCode}. Kontrollera koden och försök igen.`);
@@ -183,7 +197,9 @@ export async function joinCoupleRoom(
 
   const alreadyMember = existingUids.includes(uid);
   if (!alreadyMember && existingUids.length >= 2) {
-    throw new Error('Det här parrummet har redan två anslutna telefoner.');
+    throw new Error(
+      `Parrummet ${roomCode} har redan två anslutna enheter. Be din sambo trycka på "Frigör plats för ny enhet" i parrummet och försök igen.`,
+    );
   }
 
   const now = Date.now();
@@ -208,6 +224,25 @@ export async function joinCoupleRoom(
   });
 
   return { roomCode, uid };
+}
+
+export async function releasePartnerSlot(
+  config: FirebaseWebConfig,
+  roomCode: string,
+): Promise<void> {
+  const { client, uid } = await ensureFirebaseClient(config);
+  const roomRef = doc(client.db, 'rooms', normalizeRoomCode(roomCode));
+  const snap = await getDoc(roomRef);
+  if (!snap.exists()) return;
+
+  const data = snap.data() as RoomData;
+  const otherUid = (data.memberUids ?? []).find((id) => id !== uid);
+  if (!otherUid) return;
+
+  await updateDoc(roomRef, {
+    memberUids: [uid],
+    [`members.${otherUid}`]: deleteField(),
+  });
 }
 
 export function subscribeToRoom(

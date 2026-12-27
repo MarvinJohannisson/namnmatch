@@ -1290,6 +1290,75 @@ button {
   flex-shrink: 0;
 }
 
+/* 10-Year & 70-Year Swedish Popularity Meters */
+.card-footer-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+  z-index: 1;
+}
+
+.popularity-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--bg-surface-tinted);
+  border: 1px solid var(--border-subtle);
+}
+
+.popularity-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.popularity-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.popularity-label {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.popularity-value {
+  font-size: 0.67rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.popularity-bars {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+}
+
+.popularity-seg {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(31, 36, 33, 0.1);
+}
+
+.popularity-seg--recent {
+  background: var(--accent-heart);
+}
+
+.popularity-seg--historic {
+  background: var(--accent-nordic);
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;

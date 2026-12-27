@@ -30,6 +30,7 @@ import {
   formatFirebaseError,
   joinCoupleRoom,
   recordRoomSwipe,
+  releasePartnerSlot,
   removeRoomCustomName,
   removeRoomSwipe,
   resetRoomMemberSwipes,
@@ -584,6 +585,17 @@ export const App: React.FC = () => {
     showToast('Lämnade parrummet');
   };
 
+  const handleReleasePartnerSlot = async () => {
+    if (!firebaseConfig || !roomCode) return;
+    setSyncError(null);
+    try {
+      await releasePartnerSlot(firebaseConfig, roomCode);
+      showToast('Plats frigjord — din sambo kan nu gå med igen!');
+    } catch (err) {
+      setSyncError(formatFirebaseError(err));
+    }
+  };
+
   const buildInviteUrl = (): string => {
     const base = `${window.location.origin}${window.location.pathname}`;
     if (!roomCode) return base;
@@ -992,6 +1004,7 @@ export const App: React.FC = () => {
             onJoinRoom={handleJoinRoom}
             onDismissInvite={() => setPendingInviteCode('')}
             onLeaveRoom={handleLeaveRoom}
+            onReleasePartnerSlot={handleReleasePartnerSlot}
             onOpenSetupModal={() => setShowSetupModal(true)}
             onOpenAddCustomName={() => setShowAddCustomModal(true)}
             onRemoveCustomName={handleRemoveCustomName}

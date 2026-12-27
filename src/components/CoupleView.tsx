@@ -38,6 +38,7 @@ interface CoupleViewProps {
   onJoinRoom: (code: string) => Promise<void>;
   onDismissInvite: () => void;
   onLeaveRoom: () => void;
+  onReleasePartnerSlot: () => Promise<void>;
   onOpenSetupModal: () => void;
   onOpenAddCustomName: () => void;
   onRemoveCustomName: (nameId: string) => Promise<void>;
@@ -68,6 +69,7 @@ export const CoupleView: React.FC<CoupleViewProps> = ({
   onJoinRoom,
   onDismissInvite,
   onLeaveRoom,
+  onReleasePartnerSlot,
   onOpenSetupModal,
   onOpenAddCustomName,
   onRemoveCustomName,
@@ -82,6 +84,8 @@ export const CoupleView: React.FC<CoupleViewProps> = ({
   const [copiedCode, setCopiedCode] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [confirmRelease, setConfirmRelease] = useState(false);
+  const [releasing, setReleasing] = useState(false);
 
   // Sync join input whenever a new invite link arrives
   useEffect(() => {
@@ -313,6 +317,57 @@ export const CoupleView: React.FC<CoupleViewProps> = ({
               Kopiera länk
             </button>
           </div>
+
+          {partner && (
+            <div style={{ marginBottom: 10 }}>
+              {!confirmRelease ? (
+                <button
+                  id="release-partner-slot-btn"
+                  type="button"
+                  className="btn btn--secondary btn--full btn--sm"
+                  onClick={() => setConfirmRelease(true)}
+                >
+                  <Users size={14} />
+                  Frigör plats för ny enhet (t.ex. iPhone-hemskärm)
+                </button>
+              ) : (
+                <div className="alert-banner alert-banner--info" style={{ marginBottom: 0 }}>
+                  <div style={{ marginBottom: 8 }}>
+                    Detta kopplar bort den gamla enheten för <strong>{partner.displayName}</strong>{' '}
+                    så att din sambo kan gå med i <strong>{roomCode}</strong> från sin hemskärmsapp
+                    eller nya webbläsare. Dina egna swipes sparas.
+                  </div>
+                  <div className="btn-row">
+                    <button
+                      id="confirm-release-partner-btn"
+                      type="button"
+                      className="btn btn--heart btn--sm"
+                      disabled={releasing}
+                      onClick={async () => {
+                        setReleasing(true);
+                        try {
+                          await onReleasePartnerSlot();
+                          setConfirmRelease(false);
+                        } finally {
+                          setReleasing(false);
+                        }
+                      }}
+                    >
+                      {releasing ? 'Frigör…' : 'Ja, frigör plats'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      disabled={releasing}
+                      onClick={() => setConfirmRelease(false)}
+                    >
+                      Avbryt
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <button
             type="button"
