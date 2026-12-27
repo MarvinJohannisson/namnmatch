@@ -103,8 +103,18 @@ export async function createCoupleRoom(
   for (let attempt = 0; attempt < 5; attempt++) {
     const roomCode = generateRoomCode();
     const roomRef = doc(client.db, 'rooms', roomCode);
-    const snap = await getDoc(roomRef);
-    if (snap.exists()) continue;
+    try {
+      const snap = await getDoc(roomRef);
+      if (snap.exists()) continue;
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code ?? '')
+          : '';
+      // A full 2-member room with this code denies getDoc; treat as a collision and retry
+      if (code.includes('permission-denied')) continue;
+      throw err;
+    }
 
     const now = Date.now();
     await setDoc(roomRef, {

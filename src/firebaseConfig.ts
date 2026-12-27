@@ -15,7 +15,14 @@ import type { FirebaseWebConfig } from './types';
  *   appId: '1:123456789:web:abcdef',
  * };
  */
-export const DEFAULT_FIREBASE_CONFIG: FirebaseWebConfig | null = null;
+export const DEFAULT_FIREBASE_CONFIG: FirebaseWebConfig | null = {
+  apiKey: 'AIzaSyDXiPjadiEilj7IPdNWodfVx8Idkmffwz0',
+  authDomain: 'namnmatch-app-71d9c.firebaseapp.com',
+  projectId: 'namnmatch-app-71d9c',
+  storageBucket: 'namnmatch-app-71d9c.firebasestorage.app',
+  messagingSenderId: '995652625705',
+  appId: '1:995652625705:web:a435da7f1c416566eec338',
+};
 
 const STORAGE_KEY = 'namnmatch_firebase_config_v1';
 

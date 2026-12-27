@@ -8,22 +8,37 @@ service cloud.firestore {
 
     function isValidRoomCode(roomCode) {
       return roomCode is string &&
-        roomCode.size() >= 3 &&
+        roomCode.size() >= 6 &&
         roomCode.size() <= 16 &&
         roomCode.matches('^[A-Z0-9-]+$');
     }
 
     function hasValidRoomKeys(data) {
-      return data.keys().hasOnly(['code', 'createdAt', 'memberUids', 'favorites', 'members']);
+      return data.keys().hasAll(['code', 'createdAt', 'memberUids', 'favorites', 'members']) &&
+        data.keys().hasOnly(['code', 'createdAt', 'memberUids', 'favorites', 'members']);
     }
 
     function isValidMemberEntry(member, uid) {
       return member is map &&
+        member.keys().hasAll(['uid', 'displayName', 'joinedAt', 'updatedAt', 'swipes']) &&
         member.keys().hasOnly(['uid', 'displayName', 'joinedAt', 'updatedAt', 'swipes']) &&
         member.uid == uid &&
         member.displayName is string &&
+        member.displayName.size() >= 1 &&
         member.displayName.size() <= 40 &&
-        member.swipes is map;
+        member.joinedAt is int &&
+        member.joinedAt > 0 &&
+        member.updatedAt is int &&
+        member.updatedAt > 0 &&
+        member.swipes is map &&
+        member.swipes.size() <= 1000 &&
+        member.swipes.values().hasOnly(['like', 'pass']);
+    }
+
+    function isValidFavoritesMap(favorites) {
+      return favorites is map &&
+        favorites.size() <= 500 &&
+        favorites.values().hasOnly([true]);
     }
 
     match /rooms/{roomCode} {
@@ -36,8 +51,9 @@ service cloud.firestore {
       // 3) The room still has room for a second partner to join.
       allow get: if isSignedIn() && (
         resource == null ||
-        request.auth.uid in resource.data.memberUids ||
-        resource.data.memberUids.size() < 2
+        ('memberUids' in resource.data &&
+          resource.data.memberUids is list &&
+          (request.auth.uid in resource.data.memberUids || resource.data.memberUids.size() < 2))
       );
 
       // Creating a new couple room with the caller as the sole initial member
@@ -46,38 +62,50 @@ service cloud.firestore {
         hasValidRoomKeys(request.resource.data) &&
         request.resource.data.code == roomCode &&
         request.resource.data.createdAt is int &&
+        request.resource.data.createdAt > 0 &&
         request.resource.data.favorites is map &&
+        request.resource.data.favorites.size() == 0 &&
         request.resource.data.memberUids == [request.auth.uid] &&
         request.resource.data.members is map &&
+        request.auth.uid in request.resource.data.members &&
         request.resource.data.members.keys().hasOnly([request.auth.uid]) &&
         isValidMemberEntry(request.resource.data.members[request.auth.uid], request.auth.uid);
 
       // Updating a couple room:
       // Case A: Existing member updates only their own swipes/displayName and/or shared favorites
-      // Case B: Second partner joins an open room (1 -> 2 members) without altering partner 1
+      // Case B: Second partner joins an open room (1 -> 2 members) without altering partner 1 or favorites
       allow update: if isSignedIn() &&
+        'memberUids' in resource.data &&
+        resource.data.memberUids is list &&
+        'members' in resource.data &&
+        resource.data.members is map &&
         hasValidRoomKeys(request.resource.data) &&
         request.resource.data.code == resource.data.code &&
         request.resource.data.createdAt == resource.data.createdAt &&
-        request.resource.data.favorites is map &&
+        request.resource.data.members is map &&
         (
           (
             request.auth.uid in resource.data.memberUids &&
             request.resource.data.memberUids == resource.data.memberUids &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'favorites']) &&
+            isValidFavoritesMap(request.resource.data.favorites) &&
             (
               !request.resource.data.diff(resource.data).affectedKeys().hasAny(['members']) ||
               (
+                request.auth.uid in request.resource.data.members &&
+                request.auth.uid in resource.data.members &&
                 request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid]) &&
-                isValidMemberEntry(request.resource.data.members[request.auth.uid], request.auth.uid)
+                isValidMemberEntry(request.resource.data.members[request.auth.uid], request.auth.uid) &&
+                request.resource.data.members[request.auth.uid].joinedAt == resource.data.members[request.auth.uid].joinedAt
               )
             )
           ) ||
           (
             !(request.auth.uid in resource.data.memberUids) &&
             resource.data.memberUids.size() == 1 &&
-            request.resource.data.memberUids.size() == 2 &&
-            request.resource.data.memberUids.hasAll(resource.data.memberUids) &&
-            request.auth.uid in request.resource.data.memberUids &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids', 'members']) &&
+            request.resource.data.memberUids == resource.data.memberUids.concat([request.auth.uid]) &&
+            request.auth.uid in request.resource.data.members &&
             request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid]) &&
             isValidMemberEntry(request.resource.data.members[request.auth.uid], request.auth.uid)
           )

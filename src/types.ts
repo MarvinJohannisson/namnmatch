@@ -35,6 +35,7 @@ export interface RoomMember {
 export interface RoomData {
   code: string;
   createdAt: number;
+  memberUids: string[];
   favorites: Record<string, boolean>;
   members: Record<string, RoomMember>;
 }
