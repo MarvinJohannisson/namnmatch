@@ -390,14 +390,37 @@ export const BABY_NAMES: BabyName[] = ALL_RAW_NAMES.reduce<BabyName[]>((acc, ite
   return acc;
 }, []);
 
+export const VIBE_OPTIONS = [
+  'Klassiskt',
+  'Tidlöst',
+  'Modernt',
+  'Vintage',
+  'Fornnordiskt',
+  'Nordiskt',
+  'Kort & enkelt',
+  'Naturnära',
+  'Internationellt',
+  'Folkligt',
+] as const;
+
 export function customRecordToBabyName(record: CustomNameRecord): BabyName {
+  const validOrigin =
+    record.origin === 'svenskt' || record.origin === 'nordiskt' || record.origin === 'engelskt'
+      ? record.origin
+      : /[åäöÅÄÖ]/.test(record.name)
+        ? 'svenskt'
+        : 'engelskt';
+
   return {
     id: record.id,
     name: record.name,
     gender: record.gender,
-    origin: 'eget',
-    meaning: record.meaning.trim() || 'Eget namnförslag tillagt i ert parrum',
-    vibe: 'Eget förslag',
+    origin: validOrigin,
+    meaning: record.meaning.trim() || 'Klangfullt och personligt namnval',
+    vibe: record.vibe?.trim() || 'Tidlöst',
+    ...(record.namnsdag?.trim() ? { namnsdag: record.namnsdag.trim() } : {}),
+    ...(record.recent10y ? { recent10y: record.recent10y } : {}),
+    ...(record.last70y ? { last70y: record.last70y } : {}),
     addedBy: record.addedBy,
   };
 }
@@ -416,5 +439,4 @@ export const ORIGIN_LABELS: Record<NameOrigin, string> = {
   svenskt: 'Svenskt',
   nordiskt: 'Nordiskt',
   engelskt: 'Internationellt',
-  eget: 'Eget förslag',
 };

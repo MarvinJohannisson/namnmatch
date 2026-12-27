@@ -474,38 +474,40 @@ export const CoupleView: React.FC<CoupleViewProps> = ({
         </form>
       </div>
 
-      {/* Feature 2: Custom name suggestions */}
-      <div className="section-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-          <h3 style={{ margin: 0 }}>Egna namnförslag</h3>
-          <button
-            id="couple-add-custom-btn"
-            type="button"
-            className="btn btn--secondary btn--sm"
-            onClick={onOpenAddCustomName}
-          >
-            <Plus size={14} />
-            Lägg till
-          </button>
-        </div>
-        <p>
-          Saknar ni ett släktnamn eller eget favoritnamn? Lägg till det så dyker det upp i din
-          sambos swipe-hög.
-        </p>
+      {/* Feature 2: Custom name suggestions (only your own are shown so partner never sees which names you added) */}
+      {(() => {
+        const myCustomNames = customNames.filter(
+          (item) => !roomCode || !currentUid || item.addedBy === currentUid,
+        );
+        return (
+          <div className="section-card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <h3 style={{ margin: 0 }}>Dina egna namnförslag</h3>
+              <button
+                id="couple-add-custom-btn"
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={onOpenAddCustomName}
+              >
+                <Plus size={14} />
+                Lägg till
+              </button>
+            </div>
+            <p>
+              Saknar ni ett släktnamn eller favoritnamn? Lägg till det med all kortinfo så smälter det
+              in som ett vanligt namn utan att din sambo ser att det är ett eget förslag.
+            </p>
 
-        {customNames.length > 0 ? (
-          <div className="custom-name-list">
-            {customNames.map((item) => {
-              const canDelete = !roomCode || !currentUid || item.addedBy === currentUid;
-              return (
-                <div key={item.id} className="partner-status-row">
-                  <div style={{ minWidth: 0 }}>
-                    <strong>{item.name}</strong>{' '}
-                    <span style={{ color: 'var(--ink-muted)', fontSize: '0.76rem' }}>
-                      · {GENDER_LABELS[item.gender]}
-                    </span>
-                  </div>
-                  {canDelete && (
+            {myCustomNames.length > 0 ? (
+              <div className="custom-name-list">
+                {myCustomNames.map((item) => (
+                  <div key={item.id} className="partner-status-row">
+                    <div style={{ minWidth: 0 }}>
+                      <strong>{item.name}</strong>{' '}
+                      <span style={{ color: 'var(--ink-muted)', fontSize: '0.76rem' }}>
+                        · {GENDER_LABELS[item.gender]}
+                      </span>
+                    </div>
                     <button
                       type="button"
                       className="unlike-btn"
@@ -514,18 +516,18 @@ export const CoupleView: React.FC<CoupleViewProps> = ({
                     >
                       <Trash2 size={14} />
                     </button>
-                  )}
-                </div>
-              );
-            })}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ fontSize: '0.82rem', color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Sparkles size={14} />
+                Du har inte lagt till några egna namn ännu.
+              </div>
+            )}
           </div>
-        ) : (
-          <div style={{ fontSize: '0.82rem', color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Sparkles size={14} />
-            Inga egna namn tillagda ännu.
-          </div>
-        )}
-      </div>
+        );
+      })()}
 
       <div className="section-card">
         <h3>Inställningar</h3>

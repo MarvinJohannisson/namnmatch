@@ -3,6 +3,7 @@ import { BABY_NAMES, buildCustomNameId, customRecordToBabyName } from '../data/n
 import {
   buildUnseenDeck,
   computeMatches,
+  mergeCustomNamesIntoDeck,
   normalizeRoomCode,
   shuffleNames,
 } from './deck';
@@ -71,23 +72,40 @@ describe('Deck, custom names & strict no-repeat guarantee', () => {
     }
   });
 
-  it('surfaces custom partner suggestions first even when an origin filter is active', () => {
+  it('blends custom suggestions seamlessly into the deck with real origin, vibe, and strict filter matching', () => {
     const customRec: CustomNameRecord = {
       id: buildCustomNameId('Majlis'),
       name: 'Majlis',
       gender: 'flicka',
-      meaning: 'Efter mormor',
+      origin: 'svenskt',
+      meaning: 'Klassiskt svenskt 1900-talsnamn',
+      vibe: 'Vintage',
+      recent10y: 2,
+      last70y: 3,
       addedBy: 'uid-partner',
       createdAt: Date.now(),
     };
-    const combined = [customRecordToBabyName(customRec), ...BABY_NAMES];
-    const deck = buildUnseenDeck(combined, {}, 'flicka', 'nordiskt');
+    const customCard = customRecordToBabyName(customRec);
+    expect(customCard.origin).toBe('svenskt');
+    expect(customCard.vibe).toBe('Vintage');
+    expect(customCard.meaning).toBe('Klassiskt svenskt 1900-talsnamn');
 
-    expect(deck[0]?.id).toBe('custom-majlis');
-    expect(deck[0]?.origin).toBe('eget');
+    const shuffled = shuffleNames(BABY_NAMES, 'test-seed-2');
+    const merged = mergeCustomNamesIntoDeck(shuffled, [customCard], { [customCard.id]: 5 });
+
+    // Never hijacks index 0
+    expect(merged[0]?.id).not.toBe('custom-majlis');
+    expect(merged[5]?.id).toBe('custom-majlis');
+
+    // Respects origin filter just like built-in names
+    const nordicOnly = buildUnseenDeck(merged, {}, 'flicka', 'nordiskt');
+    expect(nordicOnly.some((item) => item.id === 'custom-majlis')).toBe(false);
+
+    const swedishGirls = buildUnseenDeck(merged, {}, 'flicka', 'svenskt');
+    expect(swedishGirls.some((item) => item.id === 'custom-majlis')).toBe(true);
 
     // Once swiped, it must never appear again
-    const deckAfterSwipe = buildUnseenDeck(combined, { 'custom-majlis': 'like' }, 'flicka', 'nordiskt');
+    const deckAfterSwipe = buildUnseenDeck(merged, { 'custom-majlis': 'like' }, 'flicka', 'svenskt');
     expect(deckAfterSwipe.some((item) => item.id === 'custom-majlis')).toBe(false);
   });
 
@@ -143,36 +161,55 @@ describe('Firebase config parsing & URL codec', () => {
 });
 
 describe('Swedish popularity meters (10y & 70y)', () => {
-  it('returns valid 1..5 scores for every built-in name and distinguishes modern vs classic Swedish trends', async () => {
+  it('returns valid 1..5 scores for built-in, custom, and legacy custom names', async () => {
     const { getNamePopularity } = await import('../data/popularity');
 
     for (const entry of BABY_NAMES) {
       const pop = getNamePopularity(entry);
-      expect(pop).not.toBeNull();
-      expect(pop!.recent10y).toBeGreaterThanOrEqual(1);
-      expect(pop!.recent10y).toBeLessThanOrEqual(5);
-      expect(pop!.last70y).toBeGreaterThanOrEqual(1);
-      expect(pop!.last70y).toBeLessThanOrEqual(5);
+      expect(pop.recent10y).toBeGreaterThanOrEqual(1);
+      expect(pop.recent10y).toBeLessThanOrEqual(5);
+      expect(pop.last70y).toBeGreaterThanOrEqual(1);
+      expect(pop.last70y).toBeLessThanOrEqual(5);
     }
 
     const alma = BABY_NAMES.find((n) => n.id === 'alma')!;
     const anders = BABY_NAMES.find((n) => n.id === 'anders')!;
     const freydis = BABY_NAMES.find((n) => n.id === 'freydis')!;
 
-    expect(getNamePopularity(alma)!.recent10y).toBe(5);
-    expect(getNamePopularity(anders)!.recent10y).toBeLessThanOrEqual(2);
-    expect(getNamePopularity(anders)!.last70y).toBe(5);
-    expect(getNamePopularity(freydis)!.recent10y).toBe(1);
-    expect(getNamePopularity(freydis)!.last70y).toBe(1);
+    expect(getNamePopularity(alma).recent10y).toBe(5);
+    expect(getNamePopularity(anders).recent10y).toBeLessThanOrEqual(2);
+    expect(getNamePopularity(anders).last70y).toBe(5);
+    expect(getNamePopularity(freydis).recent10y).toBe(1);
+    expect(getNamePopularity(freydis).last70y).toBe(1);
 
-    const custom = customRecordToBabyName({
-      id: 'custom-majlis',
-      name: 'Majlis',
+    const customWithScores = customRecordToBabyName({
+      id: 'custom-elodie',
+      name: 'Elodie',
       gender: 'flicka',
-      meaning: 'Test',
+      origin: 'engelskt',
+      meaning: 'Fransk skönhet och blomster',
+      vibe: 'Modernt',
+      recent10y: 3,
+      last70y: 1,
       addedBy: 'u1',
       createdAt: Date.now(),
     });
-    expect(getNamePopularity(custom)).toBeNull();
+    expect(getNamePopularity(customWithScores)).toEqual({ recent10y: 3, last70y: 1 });
+
+    // Legacy custom record saved before this update still gets natural fallback metadata & meters
+    const legacyCustom = customRecordToBabyName({
+      id: 'custom-elodie',
+      name: 'Elodie',
+      gender: 'flicka',
+      meaning: '',
+      addedBy: 'u1',
+      createdAt: Date.now(),
+    });
+    expect(legacyCustom.origin).toBe('engelskt');
+    expect(legacyCustom.vibe).not.toContain('Eget');
+    expect(legacyCustom.meaning).not.toContain('Eget');
+    const legacyPop = getNamePopularity(legacyCustom);
+    expect(legacyPop.recent10y).toBeGreaterThanOrEqual(1);
+    expect(legacyPop.last70y).toBeGreaterThanOrEqual(1);
   });
 });

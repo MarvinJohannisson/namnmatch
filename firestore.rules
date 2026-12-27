@@ -54,8 +54,12 @@ service cloud.firestore {
     }
 
     function isValidCustomNameDoc(data, nameId, uid) {
-      return data.keys().hasAll(['id', 'name', 'gender', 'meaning', 'addedBy', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'name', 'gender', 'meaning', 'addedBy', 'createdAt']) &&
+      return data.keys().hasAll([
+          'id', 'name', 'gender', 'origin', 'meaning', 'vibe', 'recent10y', 'last70y', 'addedBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'gender', 'origin', 'meaning', 'vibe', 'recent10y', 'last70y', 'namnsdag', 'addedBy', 'createdAt'
+        ]) &&
         data.id == nameId &&
         nameId is string &&
         nameId.size() >= 8 &&
@@ -65,8 +69,20 @@ service cloud.firestore {
         data.name.size() >= 2 &&
         data.name.size() <= 30 &&
         data.gender in ['flicka', 'pojke', 'unisex'] &&
+        data.origin in ['svenskt', 'nordiskt', 'engelskt'] &&
         data.meaning is string &&
+        data.meaning.size() >= 4 &&
         data.meaning.size() <= 120 &&
+        data.vibe is string &&
+        data.vibe.size() >= 2 &&
+        data.vibe.size() <= 30 &&
+        data.recent10y is int &&
+        data.recent10y >= 1 &&
+        data.recent10y <= 5 &&
+        data.last70y is int &&
+        data.last70y >= 1 &&
+        data.last70y <= 5 &&
+        (!('namnsdag' in data) || (data.namnsdag is string && data.namnsdag.size() <= 25)) &&
         data.addedBy == uid &&
         data.createdAt is int &&
         data.createdAt > 0;

@@ -1,4 +1,5 @@
-import type { BabyName } from '../types';
+import type { BabyName, PopularityLevel } from '../types';
+import { toNameSlug } from './names';
 
 /**
  * 1 = Sällsynt / mycket ovanligt
@@ -7,7 +8,7 @@ import type { BabyName } from '../types';
  * 4 = Vanligt
  * 5 = Topplista / mycket vanligt i Sverige
  */
-export type PopularityLevel = 1 | 2 | 3 | 4 | 5;
+export type { PopularityLevel };
 
 export interface NamePopularity {
   /** Hur vanligt namnet varit bland nyfödda i Sverige de senaste ~10 åren (SCB-trender 2016–2025) */
@@ -587,16 +588,21 @@ const POPULARITY_MAP: Record<string, [PopularityLevel, PopularityLevel]> = {
   juniper: [2, 1],
 };
 
+function isValidLevel(v: unknown): v is PopularityLevel {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 5;
+}
+
 /**
  * Returnerar kalibrerad vanlighetsgrad (1–5) i Sverige för:
  * - Senaste 10 åren (nyfödda)
  * - Senaste 70 åren (totalt i Sverige)
- * Returnerar null för användarens egna namnförslag (`origin === 'eget'`).
  */
-export function getNamePopularity(item: BabyName): NamePopularity | null {
-  if (item.origin === 'eget') return null;
+export function getNamePopularity(item: BabyName): NamePopularity {
+  if (isValidLevel(item.recent10y) && isValidLevel(item.last70y)) {
+    return { recent10y: item.recent10y, last70y: item.last70y };
+  }
 
-  const exact = POPULARITY_MAP[item.id];
+  const exact = POPULARITY_MAP[item.id] ?? POPULARITY_MAP[toNameSlug(item.name)];
   if (exact) {
     return { recent10y: exact[0], last70y: exact[1] };
   }

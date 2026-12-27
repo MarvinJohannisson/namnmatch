@@ -14,9 +14,9 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import type {
+  CustomNameInput,
   CustomNameRecord,
   FirebaseWebConfig,
-  NameGender,
   RoomData,
   SwipeDecision,
 } from '../types';
@@ -146,9 +146,21 @@ export async function createCoupleRoom(
 
     // Migrate any locally added custom names into the room's customNames subcollection
     for (const item of Object.values(initialCustomNames)) {
-      await addRoomCustomName(config, roomCode, item.name, item.gender, item.meaning, false).catch(
-        () => {},
-      );
+      await addRoomCustomName(
+        config,
+        roomCode,
+        {
+          name: item.name,
+          gender: item.gender,
+          origin: item.origin ?? (/[åäöÅÄÖ]/.test(item.name) ? 'svenskt' : 'engelskt'),
+          meaning: item.meaning.trim().length >= 4 ? item.meaning.trim() : 'Klangfullt och personligt namnval',
+          vibe: item.vibe?.trim() || 'Tidlöst',
+          recent10y: item.recent10y ?? 2,
+          last70y: item.last70y ?? 2,
+          ...(item.namnsdag?.trim() ? { namnsdag: item.namnsdag.trim() } : {}),
+        },
+        false,
+      ).catch(() => {});
     }
 
     return { roomCode, uid };
@@ -392,15 +404,23 @@ export async function updateRoomSurname(
 export async function addRoomCustomName(
   config: FirebaseWebConfig,
   roomCode: string,
-  rawName: string,
-  gender: NameGender,
-  meaning: string,
+  input: CustomNameInput,
   autoLikeByAdder: boolean,
 ): Promise<CustomNameRecord> {
-  const cleanName = rawName.trim().slice(0, 30);
+  const cleanName = input.name.trim().slice(0, 30);
   if (cleanName.length < 2) {
     throw new Error('Skriv in ett namn med minst 2 bokstäver.');
   }
+  const cleanMeaning = input.meaning.trim().slice(0, 120);
+  if (cleanMeaning.length < 4) {
+    throw new Error('Skriv en kort betydelse eller beskrivning (minst 4 tecken).');
+  }
+  const cleanVibe = input.vibe.trim().slice(0, 30);
+  if (cleanVibe.length < 2) {
+    throw new Error('Välj en stil/känsla för namnet.');
+  }
+  const cleanNamnsdag = input.namnsdag?.trim().slice(0, 25);
+
   const id = buildCustomNameId(cleanName);
   const { client, uid } = await ensureFirebaseClient(config);
   const cleanCode = normalizeRoomCode(roomCode);
@@ -408,8 +428,13 @@ export async function addRoomCustomName(
   const record: CustomNameRecord = {
     id,
     name: cleanName,
-    gender,
-    meaning: meaning.trim().slice(0, 120),
+    gender: input.gender,
+    origin: input.origin,
+    meaning: cleanMeaning,
+    vibe: cleanVibe,
+    recent10y: input.recent10y,
+    last70y: input.last70y,
+    ...(cleanNamnsdag ? { namnsdag: cleanNamnsdag } : {}),
     addedBy: uid,
     createdAt: now,
   };

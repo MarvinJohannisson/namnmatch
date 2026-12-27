@@ -42,10 +42,10 @@ import {
 import { registerPwaUpdates } from './services/pwaUpdate';
 import type {
   BabyName,
+  CustomNameInput,
   CustomNameRecord,
   FirebaseWebConfig,
   GenderFilter,
-  NameGender,
   OriginFilter,
   RoomData,
   SwipeDecision,
@@ -54,6 +54,8 @@ import type {
 import {
   buildUnseenDeck,
   computeMatches,
+  hashString,
+  mergeCustomNamesIntoDeck,
   normalizeRoomCode,
   shuffleNames,
 } from './utils/deck';
@@ -72,6 +74,7 @@ const ROOM_STORAGE_KEY = 'namnmatch_room_code_v1';
 const NAME_STORAGE_KEY = 'namnmatch_display_name_v1';
 const SURNAME_STORAGE_KEY = 'namnmatch_surname_v1';
 const CUSTOM_NAMES_STORAGE_KEY = 'namnmatch_custom_names_v1';
+const CUSTOM_SLOTS_STORAGE_KEY = 'namnmatch_custom_slots_v1';
 const SEED_STORAGE_KEY = 'namnmatch_deck_seed_v1';
 const SEEN_MATCHES_KEY = 'namnmatch_seen_matches_v1';
 
@@ -126,6 +129,9 @@ export const App: React.FC = () => {
   });
   const [localCustomNames, setLocalCustomNames] = useState<Record<string, CustomNameRecord>>(() =>
     loadJsonStorage<Record<string, CustomNameRecord>>(CUSTOM_NAMES_STORAGE_KEY, {}),
+  );
+  const [customSlotIndices, setCustomSlotIndices] = useState<Record<string, number>>(() =>
+    loadJsonStorage<Record<string, number>>(CUSTOM_SLOTS_STORAGE_KEY, {}),
   );
 
   const [firebaseConfig, setFirebaseConfig] = useState<FirebaseWebConfig | null>(() =>
@@ -314,21 +320,22 @@ export const App: React.FC = () => {
     return Object.values(map).sort((a, b) => b.createdAt - a.createdAt);
   }, [roomCode, roomData, roomCustomNames, localCustomNames]);
 
-  const allNames = useMemo<BabyName[]>(() => {
-    const customBabyNames = activeCustomRecords.map(customRecordToBabyName);
-    return [...customBabyNames, ...BABY_NAMES];
-  }, [activeCustomRecords]);
+  const shuffledBuiltIn = useMemo(() => shuffleNames(BABY_NAMES, deckSeed), [deckSeed]);
+
+  const customBabyNames = useMemo<BabyName[]>(
+    () => activeCustomRecords.map(customRecordToBabyName),
+    [activeCustomRecords],
+  );
+
+  const allNames = useMemo<BabyName[]>(
+    () => [...customBabyNames, ...BABY_NAMES],
+    [customBabyNames],
+  );
 
   const nameById = useMemo<Record<string, BabyName>>(
     () => Object.fromEntries(allNames.map((entry) => [entry.id, entry])),
     [allNames],
   );
-
-  const orderedNames = useMemo(() => {
-    const customPart = activeCustomRecords.map(customRecordToBabyName);
-    const shuffledBuiltIn = shuffleNames(BABY_NAMES, deckSeed);
-    return [...customPart, ...shuffledBuiltIn];
-  }, [activeCustomRecords, deckSeed]);
 
   const activeSurname = useMemo(() => {
     if (roomCode && roomData && typeof roomData.surname === 'string') {
@@ -353,6 +360,47 @@ export const App: React.FC = () => {
     }
     return base;
   }, [localSwipes, roomCode, roomData, currentUid, optimisticSwipes]);
+
+  // Assign each newly discovered custom name a fixed, natural-feeling slot 3–11 unseen cards ahead
+  useEffect(() => {
+    const missing = customBabyNames.filter((item) => customSlotIndices[item.id] === undefined);
+    if (missing.length === 0) return;
+
+    const unseenIndices: number[] = [];
+    for (let i = 0; i < shuffledBuiltIn.length; i++) {
+      if (mySwipes[shuffledBuiltIn[i].id] === undefined) {
+        unseenIndices.push(i);
+      }
+    }
+
+    setCustomSlotIndices((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const item of missing) {
+        if (next[item.id] !== undefined) continue;
+        const offset = 3 + (hashString(`${deckSeed}:${item.id}`) % 9);
+        next[item.id] =
+          unseenIndices.length > 0
+            ? unseenIndices[Math.min(offset, unseenIndices.length - 1)]
+            : shuffledBuiltIn.length;
+        changed = true;
+      }
+      if (changed) {
+        try {
+          localStorage.setItem(CUSTOM_SLOTS_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // Ignore storage quota errors
+        }
+        return next;
+      }
+      return prev;
+    });
+  }, [customBabyNames, customSlotIndices, deckSeed, mySwipes, shuffledBuiltIn]);
+
+  const orderedNames = useMemo(
+    () => mergeCustomNamesIntoDeck(shuffledBuiltIn, customBabyNames, customSlotIndices),
+    [shuffledBuiltIn, customBabyNames, customSlotIndices],
+  );
 
   const partnerMember = useMemo(() => {
     if (!roomData || !currentUid) return null;
@@ -656,21 +704,9 @@ export const App: React.FC = () => {
     showToast(trimmed ? `Efternamn "${trimmed}" sparat` : 'Efternamn borttaget');
   };
 
-  const handleAddCustomName = async (
-    rawName: string,
-    gender: NameGender,
-    meaning: string,
-    autoLike: boolean,
-  ) => {
+  const handleAddCustomName = async (input: CustomNameInput, autoLike: boolean) => {
     if (firebaseConfig && roomCode) {
-      const record = await addRoomCustomName(
-        firebaseConfig,
-        roomCode,
-        rawName,
-        gender,
-        meaning,
-        autoLike,
-      );
+      const record = await addRoomCustomName(firebaseConfig, roomCode, input, autoLike);
       if (autoLike) {
         setOptimisticSwipes((prev) => ({ ...prev, [record.id]: 'like' }));
       }
@@ -678,13 +714,19 @@ export const App: React.FC = () => {
       return;
     }
 
-    const cleanName = rawName.trim().slice(0, 30);
+    const cleanName = input.name.trim().slice(0, 30);
+    const cleanNamnsdag = input.namnsdag?.trim().slice(0, 25);
     const id = buildCustomNameId(cleanName);
     const record: CustomNameRecord = {
       id,
       name: cleanName,
-      gender,
-      meaning: meaning.trim().slice(0, 120),
+      gender: input.gender,
+      origin: input.origin,
+      meaning: input.meaning.trim().slice(0, 120),
+      vibe: input.vibe.trim().slice(0, 30),
+      recent10y: input.recent10y,
+      last70y: input.last70y,
+      ...(cleanNamnsdag ? { namnsdag: cleanNamnsdag } : {}),
       addedBy: currentUid || 'local',
       createdAt: Date.now(),
     };

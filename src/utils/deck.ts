@@ -41,9 +41,51 @@ export function shuffleNames(names: BabyName[], seedKey: string): BabyName[] {
 }
 
 /**
- * Returns unseen names matching the active filters.
- * Custom partner suggestions (`origin === 'eget'`) are prioritized near the top
- * and never hidden by the origin filter so partners always see each other's ideas.
+ * Weaves custom names into the shuffled built-in catalog at fixed slot indices
+ * so custom suggestions appear naturally during normal swiping without hijacking
+ * index 0 or signaling that they were added by a partner.
+ */
+export function mergeCustomNamesIntoDeck(
+  shuffledBuiltIn: BabyName[],
+  customNames: BabyName[],
+  slotIndices: Record<string, number>,
+): BabyName[] {
+  if (customNames.length === 0) return shuffledBuiltIn;
+
+  const bySlot = new Map<number, BabyName[]>();
+  const len = shuffledBuiltIn.length;
+
+  for (const item of customNames) {
+    const rawSlot = slotIndices[item.id];
+    const slot =
+      typeof rawSlot === 'number' && Number.isFinite(rawSlot)
+        ? Math.max(0, Math.min(len, Math.floor(rawSlot)))
+        : Math.min(len, 4 + (hashString(item.id) % 8));
+    const bucket = bySlot.get(slot);
+    if (bucket) {
+      bucket.push(item);
+    } else {
+      bySlot.set(slot, [item]);
+    }
+  }
+
+  const merged: BabyName[] = [];
+  for (let i = 0; i <= len; i++) {
+    const bucket = bySlot.get(i);
+    if (bucket) {
+      merged.push(...bucket);
+    }
+    if (i < len) {
+      merged.push(shuffledBuiltIn[i]);
+    }
+  }
+  return merged;
+}
+
+/**
+ * Returns unseen names matching the active gender and origin filters.
+ * Custom suggestions follow the exact same filter rules as built-in names
+ * so they remain completely indistinguishable to the partner.
  * Guarantees that any name already recorded in `swipes` never appears again.
  */
 export function buildUnseenDeck(
@@ -52,21 +94,16 @@ export function buildUnseenDeck(
   genderFilter: GenderFilter,
   originFilter: OriginFilter,
 ): BabyName[] {
-  const customUnseen: BabyName[] = [];
-  const catalogUnseen: BabyName[] = [];
+  const unseen: BabyName[] = [];
 
   for (const item of orderedNames) {
     if (swipes[item.id] !== undefined) continue;
     if (genderFilter !== 'alla' && item.gender !== genderFilter) continue;
-    if (item.origin === 'eget') {
-      customUnseen.push(item);
-      continue;
-    }
     if (originFilter !== 'alla' && item.origin !== originFilter) continue;
-    catalogUnseen.push(item);
+    unseen.push(item);
   }
 
-  return [...customUnseen, ...catalogUnseen];
+  return unseen;
 }
 
 /**
