@@ -42,6 +42,8 @@ export function shuffleNames(names: BabyName[], seedKey: string): BabyName[] {
 
 /**
  * Returns unseen names matching the active filters.
+ * Custom partner suggestions (`origin === 'eget'`) are prioritized near the top
+ * and never hidden by the origin filter so partners always see each other's ideas.
  * Guarantees that any name already recorded in `swipes` never appears again.
  */
 export function buildUnseenDeck(
@@ -50,12 +52,21 @@ export function buildUnseenDeck(
   genderFilter: GenderFilter,
   originFilter: OriginFilter,
 ): BabyName[] {
-  return orderedNames.filter((item) => {
-    if (swipes[item.id] !== undefined) return false;
-    if (genderFilter !== 'alla' && item.gender !== genderFilter) return false;
-    if (originFilter !== 'alla' && item.origin !== originFilter) return false;
-    return true;
-  });
+  const customUnseen: BabyName[] = [];
+  const catalogUnseen: BabyName[] = [];
+
+  for (const item of orderedNames) {
+    if (swipes[item.id] !== undefined) continue;
+    if (genderFilter !== 'alla' && item.gender !== genderFilter) continue;
+    if (item.origin === 'eget') {
+      customUnseen.push(item);
+      continue;
+    }
+    if (originFilter !== 'alla' && item.origin !== originFilter) continue;
+    catalogUnseen.push(item);
+  }
+
+  return [...customUnseen, ...catalogUnseen];
 }
 
 /**
@@ -72,7 +83,7 @@ export function computeMatches(
 }
 
 /**
- * Generates a friendly Nordic room code like "SOL-482" or "FJORD-73".
+ * Generates a friendly Nordic room code like "SOL-482" or "FJORD-731" (always >= 6 chars).
  */
 const ROOM_WORDS = [
   'SOL',

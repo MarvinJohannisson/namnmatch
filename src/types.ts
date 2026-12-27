@@ -1,5 +1,5 @@
 export type NameGender = 'flicka' | 'pojke' | 'unisex';
-export type NameOrigin = 'svenskt' | 'nordiskt' | 'engelskt';
+export type NameOrigin = 'svenskt' | 'nordiskt' | 'engelskt' | 'eget';
 export type SwipeDecision = 'like' | 'pass';
 
 export interface BabyName {
@@ -10,10 +10,21 @@ export interface BabyName {
   meaning: string;
   vibe: string;
   namnsdag?: string;
+  variants?: string[];
+  addedBy?: string;
+}
+
+export interface CustomNameRecord {
+  id: string;
+  name: string;
+  gender: NameGender;
+  meaning: string;
+  addedBy: string;
+  createdAt: number;
 }
 
 export type GenderFilter = 'alla' | NameGender;
-export type OriginFilter = 'alla' | NameOrigin;
+export type OriginFilter = 'alla' | 'svenskt' | 'nordiskt' | 'engelskt';
 
 export interface FirebaseWebConfig {
   apiKey: string;
@@ -38,6 +49,7 @@ export interface RoomData {
   memberUids: string[];
   favorites: Record<string, boolean>;
   members: Record<string, RoomMember>;
+  surname?: string;
 }
 
 export type SyncStatus =

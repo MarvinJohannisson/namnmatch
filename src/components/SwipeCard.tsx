@@ -6,15 +6,19 @@ import { GENDER_LABELS, ORIGIN_LABELS } from '../data/names';
 interface SwipeCardProps {
   currentName: BabyName;
   nextName?: BabyName;
+  surname?: string;
   programmaticSwipe: SwipeDecision | null;
   onSwipeComplete: (name: BabyName, decision: SwipeDecision) => void;
 }
 
 const SWIPE_THRESHOLD = 95;
+const FLICK_VELOCITY_THRESHOLD = 0.45; // px per ms
+const FLICK_MIN_DISTANCE = 34;
 
 export const SwipeCard: React.FC<SwipeCardProps> = ({
   currentName,
   nextName,
+  surname,
   programmaticSwipe,
   onSwipeComplete,
 }) => {
@@ -22,22 +26,13 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [flyOut, setFlyOut] = useState<SwipeDecision | null>(null);
 
-  const startPoint = useRef<{ x: number; y: number } | null>(null);
+  const startPoint = useRef<{ x: number; y: number; time: number } | null>(null);
+  const lastMove = useRef<{ x: number; time: number } | null>(null);
+  const prevMove = useRef<{ x: number; time: number } | null>(null);
   const pointerIdRef = useRef<number | null>(null);
   const commitTimeoutRef = useRef<number | null>(null);
   const swipedNameIdRef = useRef<string | null>(null);
 
-  // Reset card state whenever the active name changes
-  useEffect(() => {
-    setDrag({ x: 0, y: 0 });
-    setIsDragging(false);
-    setFlyOut(null);
-    swipedNameIdRef.current = null;
-    startPoint.current = null;
-    pointerIdRef.current = null;
-  }, [currentName.id]);
-
-  // Cleanup timer on unmount
   useEffect(() => {
     return () => {
       if (commitTimeoutRef.current !== null) {
@@ -53,10 +48,9 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
     setFlyOut(decision);
     commitTimeoutRef.current = window.setTimeout(() => {
       onSwipeComplete(currentName, decision);
-    }, 240);
+    }, 220);
   };
 
-  // Handle button/keyboard triggered swipes
   useEffect(() => {
     if (programmaticSwipe && swipedNameIdRef.current !== currentName.id) {
       triggerSwipe(programmaticSwipe);
@@ -66,16 +60,24 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (flyOut) return;
+    const now = performance.now();
     pointerIdRef.current = e.pointerId;
-    startPoint.current = { x: e.clientX, y: e.clientY };
+    startPoint.current = { x: e.clientX, y: e.clientY, time: now };
+    lastMove.current = { x: e.clientX, time: now };
+    prevMove.current = { x: e.clientX, time: now };
     setIsDragging(true);
     e.currentTarget.setPointerCapture(e.pointerId);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isDragging || !startPoint.current || pointerIdRef.current !== e.pointerId) return;
+    const now = performance.now();
+    if (lastMove.current && now - lastMove.current.time > 8) {
+      prevMove.current = lastMove.current;
+      lastMove.current = { x: e.clientX, time: now };
+    }
     const dx = e.clientX - startPoint.current.x;
-    const dy = (e.clientY - startPoint.current.y) * 0.25;
+    const dy = (e.clientY - startPoint.current.y) * 0.24;
     setDrag({ x: dx, y: dy });
   };
 
@@ -85,12 +87,27 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     setIsDragging(false);
+
+    const now = performance.now();
+    const refPoint = prevMove.current ?? startPoint.current;
+    const dt = refPoint ? Math.max(now - refPoint.time, 1) : 1000;
+    const vx = refPoint ? (e.clientX - refPoint.x) / dt : 0;
+
     startPoint.current = null;
+    lastMove.current = null;
+    prevMove.current = null;
     pointerIdRef.current = null;
 
-    if (drag.x >= SWIPE_THRESHOLD) {
+    const isRightSwipe =
+      drag.x >= SWIPE_THRESHOLD ||
+      (vx >= FLICK_VELOCITY_THRESHOLD && drag.x >= FLICK_MIN_DISTANCE);
+    const isLeftSwipe =
+      drag.x <= -SWIPE_THRESHOLD ||
+      (vx <= -FLICK_VELOCITY_THRESHOLD && drag.x <= -FLICK_MIN_DISTANCE);
+
+    if (isRightSwipe) {
       triggerSwipe('like');
-    } else if (drag.x <= -SWIPE_THRESHOLD) {
+    } else if (isLeftSwipe) {
       triggerSwipe('pass');
     } else {
       setDrag({ x: 0, y: 0 });
@@ -114,6 +131,7 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
 
   const backScale = 0.945 + (flyOut ? 0.055 : progress * 0.045);
   const backTranslateY = 14 - (flyOut ? 14 : progress * 10);
+  const cleanSurname = surname?.trim() || '';
 
   return (
     <div className="card-stack" aria-live="polite">
@@ -134,6 +152,10 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
           </div>
           <div className="card-center">
             <p className="card-name">{nextName.name}</p>
+            {cleanSurname && <p className="card-surname">{cleanSurname}</p>}
+            {nextName.variants && nextName.variants.length > 0 && (
+              <p className="card-variants">Även stavat {nextName.variants.join(', ')}</p>
+            )}
             <p className="card-meaning">{nextName.meaning}</p>
           </div>
           <div className="card-bottom">
@@ -191,6 +213,10 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
 
         <div className="card-center">
           <h2 className="card-name">{currentName.name}</h2>
+          {cleanSurname && <p className="card-surname">{cleanSurname}</p>}
+          {currentName.variants && currentName.variants.length > 0 && (
+            <p className="card-variants">Även stavat {currentName.variants.join(', ')}</p>
+          )}
           <p className="card-meaning">{currentName.meaning}</p>
         </div>
 

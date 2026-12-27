@@ -5,6 +5,8 @@ import { GENDER_LABELS, ORIGIN_LABELS } from '../data/names';
 
 interface MatchModalProps {
   matchedName: BabyName;
+  remainingCount: number;
+  surname?: string;
   partnerName?: string;
   onContinue: () => void;
   onViewMatches: () => void;
@@ -12,10 +14,14 @@ interface MatchModalProps {
 
 export const MatchModal: React.FC<MatchModalProps> = ({
   matchedName,
+  remainingCount,
+  surname,
   partnerName,
   onContinue,
   onViewMatches,
 }) => {
+  const cleanSurname = surname?.trim() || '';
+
   return (
     <div
       className="modal-backdrop"
@@ -27,16 +33,19 @@ export const MatchModal: React.FC<MatchModalProps> = ({
       <div className="match-modal" onClick={(e) => e.stopPropagation()}>
         <div className="match-eyebrow">
           <Heart size={15} fill="currentColor" />
-          <span>Det är en match!</span>
+          <span>
+            {remainingCount > 0 ? `Det är en match! (+${remainingCount} till)` : 'Det är en match!'}
+          </span>
           <Sparkles size={15} />
         </div>
         <h2 id="match-modal-title" className="match-name">
           {matchedName.name}
         </h2>
+        {cleanSurname && <p className="match-surname">{cleanSurname}</p>}
         <p className="match-meaning">
-          Både du och {partnerName || 'din sambo'} gillar{' '}
-          <strong>{matchedName.name}</strong> — {matchedName.meaning.toLowerCase()}.
+          Både du och {partnerName || 'din sambo'} gillar <strong>{matchedName.name}</strong>.
         </p>
+        <p className="match-meaning-detail">{matchedName.meaning}</p>
         <div className="name-row-meta" style={{ justifyContent: 'center', marginBottom: 20 }}>
           <span className={`origin-badge origin-badge--${matchedName.origin}`}>
             {ORIGIN_LABELS[matchedName.origin]}
@@ -50,7 +59,7 @@ export const MatchModal: React.FC<MatchModalProps> = ({
             className="btn btn--heart btn--full"
             onClick={onContinue}
           >
-            Fortsätt swipa
+            {remainingCount > 0 ? 'Visa nästa matchning' : 'Fortsätt swipa'}
           </button>
           <button
             id="match-view-all-btn"

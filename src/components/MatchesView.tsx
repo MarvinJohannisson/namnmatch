@@ -6,6 +6,7 @@ import { GENDER_LABELS, ORIGIN_LABELS } from '../data/names';
 interface MatchesViewProps {
   matches: BabyName[];
   favorites: Record<string, boolean>;
+  surname?: string;
   partnerName?: string;
   isConnectedToRoom: boolean;
   onToggleFavorite: (nameId: string) => void;
@@ -15,12 +16,14 @@ interface MatchesViewProps {
 export const MatchesView: React.FC<MatchesViewProps> = ({
   matches,
   favorites,
+  surname,
   partnerName,
   isConnectedToRoom,
   onToggleFavorite,
   onOpenCoupleTab,
 }) => {
   const [genderFilter, setGenderFilter] = useState<GenderFilter>('alla');
+  const cleanSurname = surname?.trim() || '';
 
   const sortedMatches = useMemo(() => {
     const filtered =
@@ -82,7 +85,7 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
                 ['alla', `Alla (${matches.length})`],
                 ['flicka', 'Flicknamn'],
                 ['pojke', 'Pojknamn'],
-                ['unisex', 'Könsneutrala'],
+                ['unisex', 'Unisex'],
               ] as const
             ).map(([key, label]) => (
               <button
@@ -96,45 +99,69 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
             ))}
           </div>
 
-          <div className="name-list">
-            {sortedMatches.map((item) => {
-              const isFav = Boolean(favorites[item.id]);
-              return (
-                <article key={item.id} className="name-row name-row--match">
-                  <div className="name-row-info">
-                    <div className="name-row-top">
-                      <span className="name-row-title">{item.name}</span>
-                      <span className={`origin-badge origin-badge--${item.origin}`}>
-                        {ORIGIN_LABELS[item.origin]}
-                      </span>
+          {sortedMatches.length === 0 ? (
+            <div className="inline-empty">
+              <p>Inga matchningar i den här kategorin än.</p>
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={() => setGenderFilter('alla')}
+              >
+                Visa alla ({matches.length})
+              </button>
+            </div>
+          ) : (
+            <div className="name-list">
+              {sortedMatches.map((item) => {
+                const isFav = Boolean(favorites[item.id]);
+                return (
+                  <article key={item.id} className="name-row name-row--match">
+                    <div className="name-row-info">
+                      <div className="name-row-top">
+                        <span className="name-row-title">
+                          {item.name}
+                          {cleanSurname && (
+                            <span className="name-row-surname"> {cleanSurname}</span>
+                          )}
+                        </span>
+                        <span className={`origin-badge origin-badge--${item.origin}`}>
+                          {ORIGIN_LABELS[item.origin]}
+                        </span>
+                      </div>
+                      <p className="name-row-meaning">{item.meaning}</p>
+                      <div className="name-row-meta">
+                        <span>{GENDER_LABELS[item.gender]}</span>
+                        <span>·</span>
+                        <span>{item.vibe}</span>
+                        {item.variants && item.variants.length > 0 && (
+                          <>
+                            <span>·</span>
+                            <span>Alt: {item.variants.join(', ')}</span>
+                          </>
+                        )}
+                        {item.namnsdag && (
+                          <>
+                            <span>·</span>
+                            <span className="card-detail-item">
+                              <Calendar size={12} /> {item.namnsdag}
+                            </span>
+                          </>
+                        )}
+                      </div>
                     </div>
-                    <p className="name-row-meaning">{item.meaning}</p>
-                    <div className="name-row-meta">
-                      <span>{GENDER_LABELS[item.gender]}</span>
-                      <span>·</span>
-                      <span>{item.vibe}</span>
-                      {item.namnsdag && (
-                        <>
-                          <span>·</span>
-                          <span className="card-detail-item">
-                            <Calendar size={12} /> {item.namnsdag}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className={`star-btn ${isFav ? 'star-btn--active' : ''}`}
-                    aria-label={isFav ? `Ta bort stjärna för ${item.name}` : `Stjärnmarkera ${item.name}`}
-                    onClick={() => onToggleFavorite(item.id)}
-                  >
-                    <Star size={18} fill={isFav ? 'currentColor' : 'none'} />
-                  </button>
-                </article>
-              );
-            })}
-          </div>
+                    <button
+                      type="button"
+                      className={`star-btn ${isFav ? 'star-btn--active' : ''}`}
+                      aria-label={isFav ? `Ta bort stjärna för ${item.name}` : `Stjärnmarkera ${item.name}`}
+                      onClick={() => onToggleFavorite(item.id)}
+                    >
+                      <Star size={18} fill={isFav ? 'currentColor' : 'none'} />
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </>
       )}
     </section>

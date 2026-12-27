@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Check,
   Copy,
@@ -8,9 +8,12 @@ import {
   RotateCcw,
   Settings2,
   Share2,
+  Sparkles,
+  Trash2,
   Users,
 } from 'lucide-react';
-import type { FirebaseWebConfig, RoomData, SyncStatus } from '../types';
+import type { CustomNameRecord, FirebaseWebConfig, RoomData, SyncStatus } from '../types';
+import { GENDER_LABELS } from '../data/names';
 import { normalizeRoomCode } from '../utils/deck';
 
 interface CoupleViewProps {
@@ -22,19 +25,25 @@ interface CoupleViewProps {
   roomData: RoomData | null;
   currentUid: string | null;
   displayName: string;
+  surname: string;
+  customNames: CustomNameRecord[];
   mySeenCount: number;
   myLikedCount: number;
   totalNamesCount: number;
   matchCount: number;
-  initialJoinCode: string;
+  pendingInviteCode: string;
   onDisplayNameChange: (name: string) => void;
+  onSaveSurname: (surname: string) => Promise<void>;
   onCreateRoom: () => Promise<void>;
   onJoinRoom: (code: string) => Promise<void>;
+  onDismissInvite: () => void;
   onLeaveRoom: () => void;
   onOpenSetupModal: () => void;
+  onOpenAddCustomName: () => void;
+  onRemoveCustomName: (nameId: string) => Promise<void>;
   onCopyInviteLink: () => Promise<void>;
   onShareInviteLink: () => Promise<void>;
-  onResetLocalProgress: () => void;
+  onResetMySwipes: () => Promise<void>;
 }
 
 export const CoupleView: React.FC<CoupleViewProps> = ({
@@ -46,27 +55,51 @@ export const CoupleView: React.FC<CoupleViewProps> = ({
   roomData,
   currentUid,
   displayName,
+  surname,
+  customNames,
   mySeenCount,
   myLikedCount,
   totalNamesCount,
   matchCount,
-  initialJoinCode,
+  pendingInviteCode,
   onDisplayNameChange,
+  onSaveSurname,
   onCreateRoom,
   onJoinRoom,
+  onDismissInvite,
   onLeaveRoom,
   onOpenSetupModal,
+  onOpenAddCustomName,
+  onRemoveCustomName,
   onCopyInviteLink,
   onShareInviteLink,
-  onResetLocalProgress,
+  onResetMySwipes,
 }) => {
-  const [joinInput, setJoinInput] = useState(initialJoinCode);
+  const [joinInput, setJoinInput] = useState(pendingInviteCode);
+  const [surnameInput, setSurnameInput] = useState(surname);
   const [busy, setBusy] = useState(false);
+  const [savingSurname, setSavingSurname] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
+  // Sync join input whenever a new invite link arrives
+  useEffect(() => {
+    if (pendingInviteCode) {
+      setJoinInput(pendingInviteCode);
+    }
+  }, [pendingInviteCode]);
+
+  // Keep surname input synced with remote updates
+  useEffect(() => {
+    setSurnameInput(surname);
+  }, [surname]);
 
   const members = Object.values(roomData?.members ?? {});
   const partner = members.find((m) => m.uid !== currentUid);
+  const showFocusedInvite = Boolean(
+    firebaseConfig && pendingInviteCode && pendingInviteCode !== roomCode,
+  );
 
   const handleCreate = async () => {
     setBusy(true);
@@ -79,13 +112,23 @@ export const CoupleView: React.FC<CoupleViewProps> = ({
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = normalizeRoomCode(joinInput);
+    const clean = normalizeRoomCode(showFocusedInvite ? pendingInviteCode : joinInput);
     if (!clean) return;
     setBusy(true);
     try {
       await onJoinRoom(clean);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleSurnameSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSurname(true);
+    try {
+      await onSaveSurname(surnameInput);
+    } finally {
+      setSavingSurname(false);
     }
   };
 
@@ -96,9 +139,21 @@ export const CoupleView: React.FC<CoupleViewProps> = ({
       setCopiedCode(true);
       window.setTimeout(() => setCopiedCode(false), 1800);
     } catch {
-      // Fallback ignored
+      // Ignore clipboard failures
     }
   };
+
+  const handleConfirmReset = async () => {
+    setResetting(true);
+    try {
+      await onResetMySwipes();
+      setConfirmReset(false);
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  const surnameDirty = surnameInput.trim() !== surname.trim();
 
   return (
     <section aria-label="Par och synkning">
@@ -132,9 +187,8 @@ export const CoupleView: React.FC<CoupleViewProps> = ({
         <div className="section-card">
           <h3>Aktivera gratis realtidssynk</h3>
           <p>
-            För att era två telefoner ska synka automatiskt i realtid kopplar du appen till ett
-            gratis Firebase Spark-projekt (inget betalkort krävs). Dina swipes sparas redan lokalt
-            och följer med automatiskt när ni kopplar ihop er.
+            Koppla appen till ett gratis Firebase Spark-projekt så synkas era swipes och matchningar
+            automatiskt mellan era telefoner.
           </p>
           <button
             id="open-firebase-setup-btn"
@@ -145,6 +199,51 @@ export const CoupleView: React.FC<CoupleViewProps> = ({
             <Settings2 size={16} />
             Koppla Firebase Spark (2 min)
           </button>
+        </div>
+      ) : showFocusedInvite ? (
+        <div className="section-card section-card--invite">
+          <div className="invite-eyebrow">Inbjudan till parrum</div>
+          <h3>Gå med i {pendingInviteCode}</h3>
+          <p>
+            Skriv ditt namn nedan så kopplas din telefon direkt ihop med din sambos parrum.
+          </p>
+
+          <form onSubmit={handleJoin}>
+            <div className="field-group">
+              <label htmlFor="invite-display-name-input" className="field-label">
+                Ditt namn
+              </label>
+              <input
+                id="invite-display-name-input"
+                type="text"
+                className="text-input"
+                placeholder="T.ex. Emma"
+                maxLength={24}
+                autoFocus
+                value={displayName}
+                onChange={(e) => onDisplayNameChange(e.target.value)}
+              />
+            </div>
+
+            <button
+              id="invite-join-btn"
+              type="submit"
+              className="btn btn--heart btn--full"
+              disabled={busy}
+              style={{ marginBottom: 8 }}
+            >
+              <Users size={16} />
+              {busy ? 'Ansluter…' : `Gå med i ${pendingInviteCode}`}
+            </button>
+
+            <button
+              type="button"
+              className="btn btn--ghost btn--full btn--sm"
+              onClick={onDismissInvite}
+            >
+              Avbryt inbjudan
+            </button>
+          </form>
         </div>
       ) : roomCode ? (
         <div className="section-card">
@@ -260,7 +359,7 @@ export const CoupleView: React.FC<CoupleViewProps> = ({
           </button>
 
           <form onSubmit={handleJoin}>
-            <div className="field-group">
+            <div className="field-group" style={{ marginBottom: 0 }}>
               <label htmlFor="join-room-code-input" className="field-label">
                 Har din sambo redan skapat ett rum?
               </label>
@@ -289,6 +388,90 @@ export const CoupleView: React.FC<CoupleViewProps> = ({
         </div>
       )}
 
+      {/* Feature 1: Surname preview */}
+      <div className="section-card">
+        <h3>Efternamn på korten</h3>
+        <p>
+          Skriv in ert framtida efternamn så förhandsvisas hela namnet direkt på varje swipe-kort och
+          i matchningslistan.
+        </p>
+        <form onSubmit={handleSurnameSubmit}>
+          <div className="btn-row">
+            <input
+              id="surname-input"
+              type="text"
+              className="text-input"
+              placeholder="T.ex. Johannisson"
+              maxLength={40}
+              value={surnameInput}
+              onChange={(e) => setSurnameInput(e.target.value)}
+              style={{ flex: 1.6 }}
+            />
+            <button
+              id="save-surname-btn"
+              type="submit"
+              className="btn btn--primary"
+              disabled={savingSurname || !surnameDirty}
+            >
+              {savingSurname ? 'Sparar…' : 'Spara'}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {/* Feature 2: Custom name suggestions */}
+      <div className="section-card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+          <h3 style={{ margin: 0 }}>Egna namnförslag</h3>
+          <button
+            id="couple-add-custom-btn"
+            type="button"
+            className="btn btn--secondary btn--sm"
+            onClick={onOpenAddCustomName}
+          >
+            <Plus size={14} />
+            Lägg till
+          </button>
+        </div>
+        <p>
+          Saknar ni ett släktnamn eller eget favoritnamn? Lägg till det så dyker det upp i din
+          sambos swipe-hög.
+        </p>
+
+        {customNames.length > 0 ? (
+          <div className="custom-name-list">
+            {customNames.map((item) => {
+              const canDelete = !roomCode || !currentUid || item.addedBy === currentUid;
+              return (
+                <div key={item.id} className="partner-status-row">
+                  <div style={{ minWidth: 0 }}>
+                    <strong>{item.name}</strong>{' '}
+                    <span style={{ color: 'var(--ink-muted)', fontSize: '0.76rem' }}>
+                      · {GENDER_LABELS[item.gender]}
+                    </span>
+                  </div>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      className="unlike-btn"
+                      aria-label={`Ta bort eget namn ${item.name}`}
+                      onClick={() => onRemoveCustomName(item.id)}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div style={{ fontSize: '0.82rem', color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Sparkles size={14} />
+            Inga egna namn tillagda ännu.
+          </div>
+        )}
+      </div>
+
       <div className="section-card">
         <h3>Inställningar</h3>
         <div className="btn-row" style={{ flexDirection: 'column' }}>
@@ -304,32 +487,35 @@ export const CoupleView: React.FC<CoupleViewProps> = ({
           )}
           {!confirmReset ? (
             <button
+              id="reset-swipes-btn"
               type="button"
               className="btn btn--ghost btn--full btn--sm"
               onClick={() => setConfirmReset(true)}
             >
               <RotateCcw size={14} />
-              Nollställ mina swipes lokalt
+              Nollställ mina swipes
             </button>
           ) : (
             <div className="alert-banner alert-banner--info" style={{ marginBottom: 0 }}>
               <div style={{ marginBottom: 8 }}>
-                Vill du verkligen rensa din lokala swipe-historik och börja om från början?
+                {roomCode
+                  ? 'Vill du verkligen nollställa alla dina egna swipes (även i ert parrum) och börja om? Din sambos swipes påverkas inte.'
+                  : 'Vill du verkligen rensa din swipe-historik och börja om från början?'}
               </div>
               <div className="btn-row">
                 <button
+                  id="confirm-reset-swipes-btn"
                   type="button"
                   className="btn btn--heart btn--sm"
-                  onClick={() => {
-                    onResetLocalProgress();
-                    setConfirmReset(false);
-                  }}
+                  disabled={resetting}
+                  onClick={handleConfirmReset}
                 >
-                  Ja, börja om
+                  {resetting ? 'Nollställer…' : 'Ja, börja om'}
                 </button>
                 <button
                   type="button"
                   className="btn btn--secondary btn--sm"
+                  disabled={resetting}
                   onClick={() => setConfirmReset(false)}
                 >
                   Avbryt

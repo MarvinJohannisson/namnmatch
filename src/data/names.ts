@@ -1,15 +1,18 @@
-import type { BabyName, NameGender, NameOrigin } from '../types';
+import type { BabyName, CustomNameRecord, NameGender, NameOrigin } from '../types';
+
+type BuiltInOrigin = Exclude<NameOrigin, 'eget'>;
 
 type RawNameTuple = [
   name: string,
   gender: NameGender,
-  origin: NameOrigin,
+  origin: BuiltInOrigin,
   meaning: string,
   vibe: string,
   namnsdag?: string,
+  variants?: string[],
 ];
 
-function toSlug(name: string): string {
+export function toNameSlug(name: string): string {
   return name
     .toLowerCase()
     .replace(/å/g, 'aa')
@@ -25,7 +28,7 @@ const RAW_NAMES: RawNameTuple[] = [
   // SVENSKA FLICKNAMN
   // =========================================================
   ['Astrid', 'flicka', 'svenskt', 'Gudomligt skön och älskad', 'Klassiskt', '27 november'],
-  ['Maja', 'flicka', 'svenskt', 'Svensk kortform av Maria, vårkänsla', 'Tidlöst', '28 februari'],
+  ['Maja', 'flicka', 'svenskt', 'Svensk kortform av Maria, vårkänsla', 'Tidlöst', '28 februari', ['Maya']],
   ['Alma', 'flicka', 'svenskt', 'Mild, vänlig och livgivande själ', 'Klassiskt', '8 september'],
   ['Elsa', 'flicka', 'svenskt', 'Ädel och löftesrik, svensk form av Elisabet', 'Klassiskt', '30 oktober'],
   ['Vera', 'flicka', 'svenskt', 'Sanning och trohet', 'Tidlöst', '30 maj'],
@@ -35,7 +38,7 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Agnes', 'flicka', 'svenskt', 'Ren, mild och ljus', 'Klassiskt', '21 januari'],
   ['Alva', 'flicka', 'svenskt', 'Älva och nordiskt naturväsen', 'Naturnära', '3 september'],
   ['Ella', 'flicka', 'svenskt', 'Ljus, strålande och lekfull', 'Tidlöst', '19 februari'],
-  ['Klara', 'flicka', 'svenskt', 'Klar, lysande och ren', 'Klassiskt', '12 augusti'],
+  ['Klara', 'flicka', 'svenskt', 'Klar, lysande och ren', 'Klassiskt', '12 augusti', ['Clara']],
   ['Linnea', 'flicka', 'svenskt', 'Svensk skogsblomma uppkallad efter Linné', 'Naturnära', '13 maj'],
   ['Lovisa', 'flicka', 'svenskt', 'Berömd kämpe, kunglig svensk klassiker', 'Klassiskt', '25 augusti'],
   ['Siri', 'flicka', 'svenskt', 'Segerrik och vacker, kortform av Sigrid', 'Kort & enkelt', '15 september'],
@@ -50,15 +53,15 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Ester', 'flicka', 'svenskt', 'Stjärna som lyser i mörkret', 'Klassiskt', '31 mars'],
   ['Tove', 'flicka', 'svenskt', 'Duva och nordisk styrka', 'Kort & enkelt', '2 november'],
   ['Moa', 'flicka', 'svenskt', 'Svenskt smeknamn för moder, mjukt och jordnära', 'Kort & enkelt', '18 november'],
-  ['Wilma', 'flicka', 'svenskt', 'Viljestark beskyddare', 'Modernt', '26 maj'],
+  ['Wilma', 'flicka', 'svenskt', 'Viljestark beskyddare', 'Modernt', '26 maj', ['Vilma']],
   ['Lova', 'flicka', 'svenskt', 'Lovord och löfte', 'Modernt', '2 oktober'],
   ['Tyra', 'flicka', 'svenskt', 'Tors kämpe, kraftfullt och mjukt', 'Klassiskt', '12 september'],
   ['Svea', 'flicka', 'svenskt', 'Moder Svea — djupt svenskt arv', 'Klassiskt', '2 januari'],
   ['Hildur', 'flicka', 'svenskt', 'Modig kämpe, gammalsvensk pärla', 'Vintage', '18 januari'],
   ['Ellen', 'flicka', 'svenskt', 'Fackla och strålande ljus', 'Tidlöst', '18 augusti'],
-  ['Hanna', 'flicka', 'svenskt', 'Nåd, värme och vänlighet', 'Tidlöst', '5 januari'],
+  ['Hanna', 'flicka', 'svenskt', 'Nåd, värme och vänlighet', 'Tidlöst', '5 januari', ['Hannah']],
   ['Karin', 'flicka', 'svenskt', 'Svensk form av Katarina, ren och klar', 'Klassiskt', '2 augusti'],
-  ['Sofia', 'flicka', 'svenskt', 'Visdom och eftertanke', 'Klassiskt', '15 maj'],
+  ['Sofia', 'flicka', 'svenskt', 'Visdom och eftertanke', 'Klassiskt', '15 maj', ['Sophie']],
   ['Emilia', 'flicka', 'svenskt', 'Flitig, vänlig och nyfiken', 'Tidlöst', '14 november'],
   ['Filippa', 'flicka', 'svenskt', 'Hästvän med kunglig svensk klang', 'Klassiskt', '2 maj'],
   ['Hedda', 'flicka', 'svenskt', 'Livfull kortform av Hedvig', 'Modernt', '15 oktober'],
@@ -76,9 +79,8 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Greta', 'flicka', 'svenskt', 'Pärla, svensk klassiker med karaktär', 'Vintage', '20 juli'],
   ['Elvira', 'flicka', 'svenskt', 'Sann, vit och ädel', 'Klassiskt', '1 mars'],
   ['Viola', 'flicka', 'svenskt', 'Violblomma med mild sötma', 'Naturnära', '29 oktober'],
-  ['Klara-Linn', 'flicka', 'svenskt', 'Ljus och naturnära kombination', 'Naturnära'],
   ['Livia', 'flicka', 'svenskt', 'Liv, olivträd och mild styrka', 'Modernt'],
-  ['Nelly', 'flicka', 'svenskt', 'Ljus och värme, kortform av Kornelia', 'Modernt', '20 februari'],
+  ['Nelly', 'flicka', 'svenskt', 'Ljus och värme, kortform av Kornelia', 'Modernt', '20 februari', ['Nellie']],
   ['Kornelia', 'flicka', 'svenskt', 'Stark som körsbärsträdets ved', 'Klassiskt', '3 december'],
   ['Lovis', 'flicka', 'svenskt', 'Lekfull kortform av Lovisa', 'Kort & enkelt'],
   ['Smilla', 'flicka', 'svenskt', 'Leende och glädje', 'Modernt'],
@@ -87,6 +89,8 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Bodil', 'flicka', 'svenskt', 'Hjälp och styrka', 'Vintage', '26 januari'],
   ['Dagny', 'flicka', 'svenskt', 'Ny dag och gryningsljus', 'Vintage', '11 september'],
   ['Minnie', 'flicka', 'svenskt', 'Kärlek och vilja, lätt och glatt', 'Modernt'],
+  ['Kajsa', 'flicka', 'svenskt', 'Glad och sprudlande svensk form av Karin', 'Folkligt', '2 augusti'],
+  ['Noomi', 'flicka', 'svenskt', 'Skönhet och mildhet i svensk form', 'Modernt'],
 
   // =========================================================
   // NORDISKA & FORNNORDISKA FLICKNAMN
@@ -120,8 +124,6 @@ const RAW_NAMES: RawNameTuple[] = [
   ['My', 'flicka', 'nordiskt', 'Liten, kvick och envis nordisk klassiker', 'Kort & enkelt'],
   ['Runa', 'flicka', 'nordiskt', 'Hemlig visdom och runskrift', 'Fornnordiskt'],
   ['Alfhild', 'flicka', 'nordiskt', 'Älvornas kämpe', 'Fornnordiskt', '3 september'],
-  ['Birkir', 'pojke', 'nordiskt', 'Björkträd på isländska, stark och ljus', 'Naturnära'],
-  ['Iben', 'unisex', 'nordiskt', 'Idegran — danskt och norskt naturnamn', 'Naturnära'],
   ['Tilde', 'flicka', 'nordiskt', 'Mjuk nordisk variant av Matilda', 'Modernt'],
   ['Line', 'flicka', 'nordiskt', 'Ren, mild och rakryggad', 'Kort & enkelt'],
   ['Sanne', 'flicka', 'nordiskt', 'Lilja och sanning', 'Nordiskt'],
@@ -130,14 +132,13 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Sol', 'flicka', 'nordiskt', 'Strålande sol och värme', 'Naturnära'],
   ['Helle', 'flicka', 'nordiskt', 'Helig och hel, dansk-norsk klassiker', 'Nordiskt'],
   ['Maren', 'flicka', 'nordiskt', 'Havets stjärna i nordisk tappning', 'Nordiskt'],
-  ['Kajsa', 'flicka', 'svenskt', 'Glad och sprudlande svensk form av Karin', 'Folkligt', '2 augusti'],
 
   // =========================================================
   // ENGELSKA / INTERNATIONELLA FLICKNAMN VANLIGA I SVERIGE
   // =========================================================
   ['Alice', 'flicka', 'engelskt', 'Ädel och varm — ett av Sveriges mest älskade namn', 'Internationellt', '23 juni'],
   ['Olivia', 'flicka', 'engelskt', 'Olivträd och fredssymbol', 'Internationellt', '15 april'],
-  ['Lily', 'flicka', 'engelskt', 'Lilja — renhet och sommarblomning', 'Internationellt'],
+  ['Lily', 'flicka', 'engelskt', 'Lilja — renhet och sommarblomning', 'Internationellt', undefined, ['Lilly']],
   ['Chloe', 'flicka', 'engelskt', 'Ungt grönt skott och spirande vår', 'Internationellt'],
   ['Stella', 'flicka', 'engelskt', 'Stjärna med klar, internationell klang', 'Internationellt', '15 augusti'],
   ['Nora', 'flicka', 'engelskt', 'Ljus och heder, lika hemma i Sverige som utomlands', 'Tidlöst', '11 juli'],
@@ -146,10 +147,8 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Molly', 'flicka', 'engelskt', 'Havets stjärna, glatt och folkkärt i Sverige', 'Tidlöst'],
   ['Bonnie', 'flicka', 'engelskt', 'Vacker, glad och hjärtlig på skotska/engelska', 'Modernt'],
   ['Nova', 'flicka', 'engelskt', 'Ny stjärna som flammar upp på himlen', 'Modernt'],
-  ['Maya', 'flicka', 'engelskt', 'Vatten, vår och livskraft', 'Internationellt'],
   ['Zoe', 'flicka', 'engelskt', 'Liv och energi', 'Kort & enkelt'],
-  ['Clara', 'flicka', 'engelskt', 'Ljus, klar och internationellt tidlös', 'Klassiskt', '12 augusti'],
-  ['Leah', 'flicka', 'engelskt', 'Mjuk och harmonisk klassiker', 'Tidlöst'],
+  ['Leah', 'flicka', 'engelskt', 'Mjuk och harmonisk klassiker', 'Tidlöst', undefined, ['Lea']],
   ['Hailey', 'flicka', 'engelskt', 'Hängiven och ljus äng', 'Modernt'],
   ['Naomi', 'flicka', 'engelskt', 'Behaglig, mild och skön', 'Internationellt'],
   ['Celine', 'flicka', 'engelskt', 'Himmelsk och elegant', 'Internationellt'],
@@ -160,13 +159,10 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Hazel', 'flicka', 'engelskt', 'Hasselträd och varma hösttoner', 'Naturnära'],
   ['Emma', 'flicka', 'engelskt', 'Hel, stark och universell klassiker', 'Tidlöst', '23 juli'],
   ['Julia', 'flicka', 'engelskt', 'Ungdomlig och varmhjärtad', 'Tidlöst', '16 februari'],
-  ['Isabelle', 'flicka', 'engelskt', 'Löfte och skönhet', 'Klassiskt', '30 oktober'],
+  ['Isabelle', 'flicka', 'engelskt', 'Löfte och skönhet', 'Klassiskt', '30 oktober', ['Isabel']],
   ['Felicia', 'flicka', 'engelskt', 'Lycka och framgång', 'Tidlöst', '14 januari'],
   ['Alicia', 'flicka', 'engelskt', 'Ädel och ljus variant av Alice', 'Modernt'],
   ['Bianca', 'flicka', 'engelskt', 'Vit, klar och strålande', 'Internationellt'],
-  ['Lilly', 'flicka', 'engelskt', 'Lilja med mjuk svensk stavning', 'Naturnära'],
-  ['Sophie', 'flicka', 'engelskt', 'Visdom med mjuk internationell stil', 'Klassiskt'],
-  ['Hannah', 'flicka', 'engelskt', 'Nåd och värme i internationell form', 'Tidlöst'],
   ['Scarlett', 'flicka', 'engelskt', 'Scharlakansröd och full av mod', 'Modernt'],
   ['Daisy', 'flicka', 'engelskt', 'Tusensköna — dagens öga', 'Naturnära'],
   ['Lucy', 'flicka', 'engelskt', 'Ljus och gryning', 'Klassiskt'],
@@ -176,7 +172,6 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Aria', 'flicka', 'engelskt', 'Melodi, luft och lätthet', 'Modernt'],
   ['Elise', 'flicka', 'engelskt', 'Glädje och löfte', 'Klassiskt', '20 september'],
   ['Lydia', 'flicka', 'engelskt', 'Vacker och klassisk klang', 'Klassiskt'],
-  ['Nellie', 'flicka', 'engelskt', 'Ljus och solig personlighet', 'Modernt'],
   ['Elsie', 'flicka', 'engelskt', 'Varm, charmig variant av Elsa', 'Vintage'],
   ['Willow', 'flicka', 'engelskt', 'Pilträd — smidig och naturnära', 'Naturnära'],
   ['Millie', 'flicka', 'engelskt', 'Mild styrka och glädje', 'Modernt'],
@@ -192,23 +187,23 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Albin', 'pojke', 'svenskt', 'Vit, ljus och klar', 'Tidlöst', '1 mars'],
   ['Axel', 'pojke', 'svenskt', 'Fredens fader, stark svensk klassiker', 'Klassiskt', '16 juni'],
   ['Emil', 'pojke', 'svenskt', 'Vänlig, ivrig och full av upptåg', 'Klassiskt', '14 november'],
-  ['Erik', 'pojke', 'svenskt', 'Evig härskare, nordisk kungaklassiker', 'Klassiskt', '18 maj'],
-  ['Filip', 'pojke', 'svenskt', 'Hästvän och varmhjärtad', 'Tidlöst', '2 maj'],
+  ['Erik', 'pojke', 'svenskt', 'Evig härskare, nordisk kungaklassiker', 'Klassiskt', '18 maj', ['Eric']],
+  ['Filip', 'pojke', 'svenskt', 'Hästvän och varmhjärtad', 'Tidlöst', '2 maj', ['Philip']],
   ['Gustav', 'pojke', 'svenskt', 'Götarnas stav och stöd', 'Klassiskt', '6 juni'],
   ['Malte', 'pojke', 'svenskt', 'Härskare och beskyddare', 'Tidlöst', '28 november'],
   ['Melker', 'pojke', 'svenskt', 'Ljusets konung, folkkärt i Sverige', 'Klassiskt', '6 januari'],
   ['Olle', 'pojke', 'svenskt', 'Förfäders ättling, varmt och jordnära', 'Klassiskt', '29 juli'],
-  ['Oskar', 'pojke', 'svenskt', 'Guds spjut och hjortvän', 'Klassiskt', '1 december'],
+  ['Oskar', 'pojke', 'svenskt', 'Guds spjut och hjortvän', 'Klassiskt', '1 december', ['Oscar']],
   ['Tage', 'pojke', 'svenskt', 'Mottagare och löfte, charmig svensk vintage', 'Vintage', '3 augusti'],
   ['Ville', 'pojke', 'svenskt', 'Viljestark beskyddare', 'Kort & enkelt'],
-  ['Walter', 'pojke', 'svenskt', 'Mäktig ledare med klassisk skärpa', 'Klassiskt', '29 januari'],
+  ['Valter', 'pojke', 'svenskt', 'Mäktig ledare med klassisk skärpa', 'Klassiskt', '29 januari', ['Walter']],
   ['Folke', 'pojke', 'svenskt', 'Folkets ledare, gammalsvenskt och varmt', 'Vintage', '14 februari'],
   ['Frans', 'pojke', 'svenskt', 'Fri man, stilfullt och kort', 'Klassiskt', '4 oktober'],
   ['Ivar', 'pojke', 'svenskt', 'Idegran och bågskytt', 'Klassiskt', '31 januari'],
   ['Sixten', 'pojke', 'svenskt', 'Segersten — stadigt och lekfullt', 'Klassiskt', '14 december'],
   ['Sture', 'pojke', 'svenskt', 'Stolt, stark och självständig', 'Vintage', '13 september'],
   ['Ebbe', 'pojke', 'svenskt', 'Modig som ett vildsvin, mjukt och kort', 'Kort & enkelt', '6 mars'],
-  ['Edvin', 'pojke', 'svenskt', 'Rik och trofast vän', 'Klassiskt', '11 mars'],
+  ['Edvin', 'pojke', 'svenskt', 'Rik och trofast vän', 'Klassiskt', '11 mars', ['Edwin']],
   ['Hjalmar', 'pojke', 'svenskt', 'Hjälmprydd kämpe', 'Vintage', '16 januari'],
   ['Torsten', 'pojke', 'svenskt', 'Tors sten — jordnära och kraftfullt', 'Vintage', '23 februari'],
   ['Svante', 'pojke', 'svenskt', 'Svenskt historiskt namn med värme', 'Vintage', '10 juni'],
@@ -216,11 +211,10 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Holger', 'pojke', 'svenskt', 'Ö-spjut, skandinavisk värme', 'Vintage', '30 mars'],
   ['Knut', 'pojke', 'svenskt', 'Knuten — sammanhållning och styrka', 'Kort & enkelt', '13 januari'],
   ['Ossian', 'pojke', 'svenskt', 'Liten hjort, poetiskt och klangfullt', 'Klassiskt', '1 december'],
-  ['Ludvig', 'pojke', 'svenskt', 'Berömd kämpe', 'Klassiskt', '2 oktober'],
-  ['Viktor', 'pojke', 'svenskt', 'Segrare med trygg klang', 'Tidlöst', '22 januari'],
+  ['Ludvig', 'pojke', 'svenskt', 'Berömd kämpe', 'Klassiskt', '2 oktober', ['Ludwig']],
+  ['Viktor', 'pojke', 'svenskt', 'Segrare med trygg klang', 'Tidlöst', '22 januari', ['Victor']],
   ['Anton', 'pojke', 'svenskt', 'Ovärderlig och varm', 'Tidlöst', '17 januari'],
   ['Isak', 'pojke', 'svenskt', 'Han som skrattar och sprider glädje', 'Tidlöst', '19 december'],
-  ['Valter', 'pojke', 'svenskt', 'Starkt svenskt namn i ny blomstring', 'Klassiskt', '29 januari'],
   ['Gösta', 'pojke', 'svenskt', 'Svensk kortform av Gustav', 'Vintage', '6 juni'],
   ['Uno', 'pojke', 'svenskt', 'Den ende och unika', 'Kort & enkelt'],
   ['Ture', 'pojke', 'svenskt', 'Tors beskydd, lätt och piggt', 'Klassiskt', '28 april'],
@@ -229,16 +223,13 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Alfred', 'pojke', 'svenskt', 'Alvernas rådgivare, varmt och klokt', 'Klassiskt', '3 januari'],
   ['Aron', 'pojke', 'svenskt', 'Upplyst och högrest', 'Tidlöst', '1 juli'],
   ['Kalle', 'pojke', 'svenskt', 'Fri man, glatt och folkligt', 'Folkligt', '28 januari'],
-  ['Karl', 'pojke', 'svenskt', 'Fri och stark', 'Klassiskt', '28 januari'],
+  ['Karl', 'pojke', 'svenskt', 'Fri och stark', 'Klassiskt', '28 januari', ['Carl']],
   ['Johan', 'pojke', 'svenskt', 'Tidlös svensk favorit', 'Klassiskt', '27 december'],
   ['Alvar', 'pojke', 'svenskt', 'Älvornas krigare och öländsk natur', 'Naturnära', '18 september'],
   ['Melvin', 'pojke', 'svenskt', 'Mild vän och rådgivare', 'Modernt'],
-  ['Casper', 'pojke', 'svenskt', 'Skattmästare med lekfull klang', 'Tidlöst', '6 januari'],
   ['Einar', 'pojke', 'svenskt', 'Ensam kämpe med stilla styrka', 'Vintage', '26 september'],
   ['Henning', 'pojke', 'svenskt', 'Hemmets ledare', 'Vintage', '22 maj'],
-  ['Tage-Lo', 'pojke', 'svenskt', 'Kombination av klassiskt svenskt och naturnära', 'Modernt'],
   ['Bror', 'pojke', 'svenskt', 'Broder och gemenskap', 'Kort & enkelt', '5 oktober'],
-  ['Tage', 'pojke', 'svenskt', 'Mottagare och löfte', 'Vintage', '3 augusti'], // deduplicated automatically
   ['Ernst', 'pojke', 'svenskt', 'Allvar, målmedvetenhet och värme', 'Vintage', '2 mars'],
   ['Evert', 'pojke', 'svenskt', 'Stark och trofast med viskulturell själ', 'Vintage', '24 oktober'],
   ['Tore', 'pojke', 'svenskt', 'Tors kämpe', 'Klassiskt', '19 oktober'],
@@ -262,7 +253,7 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Sören', 'pojke', 'nordiskt', 'Allvarlig och pålitlig nordisk klassiker', 'Nordiskt', '23 oktober'],
   ['Espen', 'pojke', 'nordiskt', 'Norsk-dansk form av Esbjörn — guds björn', 'Nordiskt'],
   ['Mikkel', 'pojke', 'nordiskt', 'Nordisk form av Mikael, piggt och varmt', 'Nordiskt'],
-  ['Kasper', 'pojke', 'nordiskt', 'Skattmästare med nordisk stavning', 'Nordiskt', '6 januari'],
+  ['Kasper', 'pojke', 'nordiskt', 'Skattmästare med nordisk klang', 'Nordiskt', '6 januari', ['Casper']],
   ['Jesper', 'pojke', 'nordiskt', 'Dansk-svensk variant av Kasper', 'Nordiskt', '26 juli'],
   ['Asger', 'pojke', 'nordiskt', 'Asarnas spjut', 'Fornnordiskt'],
   ['Halvar', 'pojke', 'nordiskt', 'Klippa och väktare', 'Fornnordiskt', '14 maj'],
@@ -288,6 +279,7 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Kaj', 'pojke', 'nordiskt', 'Glädje och enkelhet', 'Kort & enkelt', '16 oktober'],
   ['Ulf', 'pojke', 'nordiskt', 'Varg — starkt och tidlöst fornnordiskt', 'Fornnordiskt', '11 april'],
   ['Valdemar', 'pojke', 'nordiskt', 'Berömd härskare i Norden', 'Klassiskt', '18 april'],
+  ['Birkir', 'pojke', 'nordiskt', 'Björkträd på isländska, stark och ljus', 'Naturnära'],
 
   // =========================================================
   // ENGELSKA / INTERNATIONELLA POJKNAMN VANLIGA I SVERIGE
@@ -296,13 +288,13 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Noah', 'pojke', 'engelskt', 'Ro, vila och tröst', 'Internationellt', '31 mars'],
   ['Oliver', 'pojke', 'engelskt', 'Olivträd och fred, varmt och tidlöst', 'Internationellt', '15 april'],
   ['William', 'pojke', 'engelskt', 'Beslutsam beskyddare', 'Klassiskt', '6 april'],
-  ['Lucas', 'pojke', 'engelskt', 'Ljusbringare, internationellt men helt hemma i Sverige', 'Tidlöst', '18 oktober'],
+  ['Lucas', 'pojke', 'engelskt', 'Ljusbringare, internationellt men helt hemma i Sverige', 'Tidlöst', '18 oktober', ['Lukas']],
   ['Leo', 'pojke', 'engelskt', 'Lejon — modigt, kort och kraftfullt', 'Kort & enkelt', '28 juni'],
   ['Theo', 'pojke', 'engelskt', 'Gåva, varmt och modernt', 'Kort & enkelt'],
   ['Milo', 'pojke', 'engelskt', 'Mild, älskad och vänlig', 'Modernt'],
   ['Jack', 'pojke', 'engelskt', 'Rakt, lekfullt och tidlöst engelskt namn', 'Kort & enkelt'],
   ['Henry', 'pojke', 'engelskt', 'Hemmets herre, klassiskt och varmt', 'Klassiskt', '19 januari'],
-  ['Elliot', 'pojke', 'engelskt', 'Ljus och hoppfull, mycket populärt i Sverige', 'Modernt'],
+  ['Elliot', 'pojke', 'engelskt', 'Ljus och hoppfull, mycket populärt i Sverige', 'Modernt', undefined, ['Elliott']],
   ['Vincent', 'pojke', 'engelskt', 'Segrare med elegant klang', 'Klassiskt', '22 januari'],
   ['Matteo', 'pojke', 'engelskt', 'Gåva med mjuk internationell melodi', 'Modernt'],
   ['Adrian', 'pojke', 'engelskt', 'Från havet vid Adria', 'Tidlöst', '4 mars'],
@@ -314,7 +306,7 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Elton', 'pojke', 'engelskt', 'Gammal stad och musikalisk själ', 'Modernt'],
   ['Noel', 'pojke', 'engelskt', 'Jul och vinterljus', 'Modernt'],
   ['Levi', 'pojke', 'engelskt', 'Samhörighet och gemenskap', 'Kort & enkelt'],
-  ['Loui', 'pojke', 'engelskt', 'Mjuk, modern stavning av Louis', 'Modernt'],
+  ['Loui', 'pojke', 'engelskt', 'Varm och musikalisk klang', 'Modernt', undefined, ['Louie']],
   ['Julian', 'pojke', 'engelskt', 'Ungdomlig och mjuk', 'Klassiskt'],
   ['Sebastian', 'pojke', 'engelskt', 'Vördad och respekterad', 'Tidlöst', '20 januari'],
   ['Felix', 'pojke', 'engelskt', 'Lycklig och lyckobringande', 'Tidlöst', '14 januari'],
@@ -324,22 +316,21 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Simon', 'pojke', 'engelskt', 'Den som lyssnar', 'Tidlöst', '28 oktober'],
   ['David', 'pojke', 'engelskt', 'Älskad och varm', 'Klassiskt', '25 juni'],
   ['Daniel', 'pojke', 'engelskt', 'Rättvis och trygg', 'Tidlöst', '11 december'],
-  ['Jonathan', 'pojke', 'engelskt', 'Gåva och vänskap', 'Tidlöst', '22 december'],
-  ['Arthur', 'pojke', 'engelskt', 'Björn och ädel styrka', 'Klassiskt', '13 april'],
+  ['Jonathan', 'pojke', 'engelskt', 'Gåva och vänskap', 'Tidlöst', '22 december', ['Jonatan']],
+  ['Arthur', 'pojke', 'engelskt', 'Björn och ädel styrka', 'Klassiskt', '13 april', ['Artur']],
   ['Owen', 'pojke', 'engelskt', 'Välboren och modig ung kämpe', 'Internationellt'],
   ['James', 'pojke', 'engelskt', 'Tidlös engelsk klassiker', 'Internationellt'],
   ['George', 'pojke', 'engelskt', 'Jordbrukare, varm engelsk vintage', 'Vintage'],
-  ['Theodore', 'pojke', 'engelskt', 'Gåva med klassisk tyngd', 'Klassiskt'],
+  ['Theodore', 'pojke', 'engelskt', 'Gåva med klassisk tyngd', 'Klassiskt', undefined, ['Theodor']],
   ['Miles', 'pojke', 'engelskt', 'Vänlig och orädd', 'Internationellt'],
   ['Jude', 'pojke', 'engelskt', 'Lovordad och varm', 'Kort & enkelt'],
   ['Dylan', 'pojke', 'engelskt', 'Havets son på kymriska', 'Internationellt'],
-  ['Oscar', 'pojke', 'engelskt', 'Guds spjut med internationell stavning', 'Klassiskt', '1 december'],
   ['Frank', 'pojke', 'engelskt', 'Ärlig, öppen och fri', 'Vintage', '4 oktober'],
   ['Kevin', 'pojke', 'engelskt', 'Vänlig och godhjärtad', 'Internationellt', '7 september'],
   ['Samuel', 'pojke', 'engelskt', 'Hörd och efterlängtad', 'Tidlöst', '1 september'],
   ['Ted', 'pojke', 'engelskt', 'Rik beskyddare, varmt och enkelt', 'Kort & enkelt'],
-  ['Louie', 'pojke', 'engelskt', 'Varm och musikalisk klang', 'Modernt'],
   ['Bastian', 'pojke', 'engelskt', 'Kortform av Sebastian med pigg energi', 'Modernt'],
+  ['Kian', 'pojke', 'engelskt', 'Urgammal och kunglig, populärt i Sverige', 'Modernt'],
 
   // =========================================================
   // KÖNSNEUTRALA / UNISEX NAMN I SVERIGE
@@ -347,7 +338,7 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Lo', 'unisex', 'svenskt', 'Lodjur — naturnära, kort och älskat i Sverige', 'Naturnära'],
   ['Charlie', 'unisex', 'engelskt', 'Fri och sprudlande, populärt för alla i Sverige', 'Modernt'],
   ['Billie', 'unisex', 'engelskt', 'Beslutsam beskyddare med modern värme', 'Modernt'],
-  ['Love', 'unisex', 'svenskt', 'Svensk form av Lovis och engelska ordet för kärlek', 'Tidlöst', '2 oktober'],
+  ['Love', 'unisex', 'svenskt', 'Svensk form av Lovis och engelska ordet för kärlek', 'Tidlöst', '2 oktober', ['Lowe']],
   ['Vide', 'unisex', 'svenskt', 'Videbuske och vårtecken', 'Naturnära'],
   ['Juno', 'unisex', 'engelskt', 'Ungdomlig himmelsgudinna med modern skärpa', 'Modernt'],
   ['Mika', 'unisex', 'nordiskt', 'Vänlig och lättburen internationell favorit', 'Kort & enkelt'],
@@ -363,9 +354,7 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Bo', 'unisex', 'svenskt', 'Boende, hem och trygghet', 'Kort & enkelt', '5 juni'],
   ['Lee', 'unisex', 'engelskt', 'Äng och glänta', 'Kort & enkelt'],
   ['Tintin', 'unisex', 'svenskt', 'Lekfullt och nyfiket äventyrsnamn', 'Modernt'],
-  ['Kian', 'pojke', 'engelskt', 'Urgammal och kunglig, populärt i Sverige', 'Modernt'],
-  ['Noomi', 'flicka', 'svenskt', 'Skönhet och mildhet i svensk form', 'Modernt'],
-  ['Lowe', 'unisex', 'svenskt', 'Lejon och kärlek, modern stavning av Love', 'Modernt'],
+  ['Iben', 'unisex', 'nordiskt', 'Idegran — danskt och norskt naturnamn', 'Naturnära'],
   ['Juniper', 'unisex', 'engelskt', 'Enbärsbuske — frisk nordisk skogsdoft', 'Naturnära'],
   ['Vinter', 'unisex', 'svenskt', 'Klar vinterdag och snöglitter', 'Naturnära'],
   ['Björk', 'unisex', 'nordiskt', 'Nordiskt björkträd, ljust och friskt', 'Naturnära'],
@@ -376,8 +365,8 @@ const seenIds = new Set<string>();
 const seenNames = new Set<string>();
 
 export const BABY_NAMES: BabyName[] = RAW_NAMES.reduce<BabyName[]>((acc, item) => {
-  const [name, gender, origin, meaning, vibe, namnsdag] = item;
-  const id = toSlug(name);
+  const [name, gender, origin, meaning, vibe, namnsdag, variants] = item;
+  const id = toNameSlug(name);
   const normalizedName = name.trim().toLowerCase();
   if (seenIds.has(id) || seenNames.has(normalizedName)) {
     return acc;
@@ -392,13 +381,26 @@ export const BABY_NAMES: BabyName[] = RAW_NAMES.reduce<BabyName[]>((acc, item) =
     meaning,
     vibe,
     ...(namnsdag ? { namnsdag } : {}),
+    ...(variants && variants.length > 0 ? { variants } : {}),
   });
   return acc;
 }, []);
 
-export const BABY_NAME_BY_ID: Record<string, BabyName> = Object.fromEntries(
-  BABY_NAMES.map((entry) => [entry.id, entry]),
-);
+export function customRecordToBabyName(record: CustomNameRecord): BabyName {
+  return {
+    id: record.id,
+    name: record.name,
+    gender: record.gender,
+    origin: 'eget',
+    meaning: record.meaning.trim() || 'Eget namnförslag tillagt i ert parrum',
+    vibe: 'Eget förslag',
+    addedBy: record.addedBy,
+  };
+}
+
+export function buildCustomNameId(name: string): string {
+  return `custom-${toNameSlug(name)}`;
+}
 
 export const GENDER_LABELS: Record<NameGender, string> = {
   flicka: 'Flicknamn',
@@ -410,4 +412,5 @@ export const ORIGIN_LABELS: Record<NameOrigin, string> = {
   svenskt: 'Svenskt',
   nordiskt: 'Nordiskt',
   engelskt: 'Internationellt',
+  eget: 'Eget förslag',
 };

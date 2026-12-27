@@ -5,11 +5,16 @@ import {
   Flame,
   Heart,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Users,
   X,
 } from 'lucide-react';
-import { BABY_NAMES, BABY_NAME_BY_ID } from './data/names';
+import {
+  BABY_NAMES,
+  buildCustomNameId,
+  customRecordToBabyName,
+} from './data/names';
 import {
   DEFAULT_FIREBASE_CONFIG,
   clearLocalFirebaseConfig,
@@ -19,19 +24,25 @@ import {
   saveLocalFirebaseConfig,
 } from './firebaseConfig';
 import {
+  addRoomCustomName,
   createCoupleRoom,
   formatFirebaseError,
   joinCoupleRoom,
   recordRoomSwipe,
+  removeRoomCustomName,
   removeRoomSwipe,
+  resetRoomMemberSwipes,
   subscribeToRoom,
+  subscribeToRoomCustomNames,
   toggleRoomFavorite,
-  updateMemberDisplayName,
+  updateRoomSurname,
 } from './services/firebaseSync';
 import type {
   BabyName,
+  CustomNameRecord,
   FirebaseWebConfig,
   GenderFilter,
+  NameGender,
   OriginFilter,
   RoomData,
   SwipeDecision,
@@ -46,6 +57,7 @@ import {
 import { SwipeCard } from './components/SwipeCard';
 import { MatchModal } from './components/MatchModal';
 import { FirebaseSetupModal } from './components/FirebaseSetupModal';
+import { AddCustomNameModal } from './components/AddCustomNameModal';
 import { MatchesView } from './components/MatchesView';
 import { LikedView } from './components/LikedView';
 import { CoupleView } from './components/CoupleView';
@@ -55,6 +67,8 @@ type TabKey = 'swipe' | 'matches' | 'liked' | 'couple';
 const SWIPES_STORAGE_KEY = 'namnmatch_swipes_v1';
 const ROOM_STORAGE_KEY = 'namnmatch_room_code_v1';
 const NAME_STORAGE_KEY = 'namnmatch_display_name_v1';
+const SURNAME_STORAGE_KEY = 'namnmatch_surname_v1';
+const CUSTOM_NAMES_STORAGE_KEY = 'namnmatch_custom_names_v1';
 const SEED_STORAGE_KEY = 'namnmatch_deck_seed_v1';
 const SEEN_MATCHES_KEY = 'namnmatch_seen_matches_v1';
 
@@ -84,17 +98,32 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>('swipe');
   const [genderFilter, setGenderFilter] = useState<GenderFilter>('alla');
   const [originFilter, setOriginFilter] = useState<OriginFilter>('alla');
+  const [showOriginFilter, setShowOriginFilter] = useState(false);
 
   const [deckSeed] = useState<string>(() => getOrCreateDeckSeed());
-  const orderedNames = useMemo(() => shuffleNames(BABY_NAMES, deckSeed), [deckSeed]);
 
   const [localSwipes, setLocalSwipes] = useState<Record<string, SwipeDecision>>(() =>
     loadJsonStorage<Record<string, SwipeDecision>>(SWIPES_STORAGE_KEY, {}),
   );
+  // Optimistic layer ensures instant 0ms feedback on Swipe, Undo, Unlike, and Reset even while synced
+  const [optimisticSwipes, setOptimisticSwipes] = useState<
+    Record<string, SwipeDecision | null>
+  >({});
   const [lastSwipe, setLastSwipe] = useState<{ nameId: string; decision: SwipeDecision } | null>(
     null,
   );
   const [programmaticSwipe, setProgrammaticSwipe] = useState<SwipeDecision | null>(null);
+
+  const [localSurname, setLocalSurname] = useState<string>(() => {
+    try {
+      return localStorage.getItem(SURNAME_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [localCustomNames, setLocalCustomNames] = useState<Record<string, CustomNameRecord>>(() =>
+    loadJsonStorage<Record<string, CustomNameRecord>>(CUSTOM_NAMES_STORAGE_KEY, {}),
+  );
 
   const [firebaseConfig, setFirebaseConfig] = useState<FirebaseWebConfig | null>(() =>
     loadActiveFirebaseConfig(),
@@ -116,6 +145,7 @@ export const App: React.FC = () => {
 
   const [pendingInviteCode, setPendingInviteCode] = useState<string>('');
   const [roomData, setRoomData] = useState<RoomData | null>(null);
+  const [roomCustomNames, setRoomCustomNames] = useState<Record<string, CustomNameRecord>>({});
   const [currentUid, setCurrentUid] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
     loadActiveFirebaseConfig() ? 'ready_no_room' : 'unconfigured',
@@ -123,7 +153,8 @@ export const App: React.FC = () => {
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const [showSetupModal, setShowSetupModal] = useState(false);
-  const [celebratingMatch, setCelebratingMatch] = useState<BabyName | null>(null);
+  const [showAddCustomModal, setShowAddCustomModal] = useState(false);
+  const [matchQueue, setMatchQueue] = useState<BabyName[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
@@ -134,6 +165,11 @@ export const App: React.FC = () => {
     }
     toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 2600);
   }, []);
+
+  // Bug #2 fix: cancel any pending programmatic swipe if filters or tab change mid-animation
+  useEffect(() => {
+    setProgrammaticSwipe(null);
+  }, [genderFilter, originFilter, activeTab]);
 
   // Parse incoming invite URL parameters (?room=SOL-482&cfg=...) once on load
   useEffect(() => {
@@ -161,7 +197,7 @@ export const App: React.FC = () => {
     }
   }, [showToast]);
 
-  // Persist local swipes & display name
+  // Persist local state
   useEffect(() => {
     try {
       localStorage.setItem(SWIPES_STORAGE_KEY, JSON.stringify(localSwipes));
@@ -178,24 +214,42 @@ export const App: React.FC = () => {
     }
   }, [displayName]);
 
-  // Subscribe to Firestore couple room in real time when configured & joined
+  useEffect(() => {
+    try {
+      localStorage.setItem(SURNAME_STORAGE_KEY, localSurname);
+    } catch {
+      // Ignore
+    }
+  }, [localSurname]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CUSTOM_NAMES_STORAGE_KEY, JSON.stringify(localCustomNames));
+    } catch {
+      // Ignore
+    }
+  }, [localCustomNames]);
+
+  // Subscribe to Firestore couple room + customNames subcollection in real time
   useEffect(() => {
     if (!firebaseConfig) {
       setSyncStatus('unconfigured');
       setRoomData(null);
+      setRoomCustomNames({});
       return;
     }
 
     if (!roomCode) {
       setSyncStatus('ready_no_room');
       setRoomData(null);
+      setRoomCustomNames({});
       return;
     }
 
     setSyncStatus('connecting');
     setSyncError(null);
 
-    const unsubscribe = subscribeToRoom(
+    const unsubscribeRoom = subscribeToRoom(
       firebaseConfig,
       roomCode,
       (data, uid) => {
@@ -210,11 +264,22 @@ export const App: React.FC = () => {
         setSyncStatus('connected');
         setSyncError(null);
 
-        // Keep local swipes synchronized with server swipes for this user
-        const remoteSwipes = data.members?.[uid]?.swipes;
-        if (remoteSwipes) {
-          setLocalSwipes((prev) => ({ ...prev, ...remoteSwipes }));
-        }
+        const remoteSwipes = data.members?.[uid]?.swipes ?? {};
+        // Reconcile optimistic overrides once server catches up
+        setOptimisticSwipes((prev) => {
+          const next = { ...prev };
+          let changed = false;
+          for (const [id, expected] of Object.entries(prev)) {
+            const actual = remoteSwipes[id] ?? null;
+            if (actual === expected) {
+              delete next[id];
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+
+        setLocalSwipes(remoteSwipes);
       },
       (errMessage) => {
         setSyncStatus('error');
@@ -222,14 +287,64 @@ export const App: React.FC = () => {
       },
     );
 
-    return unsubscribe;
+    const unsubscribeCustomNames = subscribeToRoomCustomNames(
+      firebaseConfig,
+      roomCode,
+      (records) => setRoomCustomNames(records),
+      (errMessage) => setSyncError(errMessage),
+    );
+
+    return () => {
+      unsubscribeRoom();
+      unsubscribeCustomNames();
+    };
   }, [firebaseConfig, roomCode]);
 
-  // Compute active swipes, partner swipes, unseen deck, and mutual matches
+  // Combine built-in catalog + custom names (from Firestore room subcollection if connected, else local)
+  const activeCustomRecords = useMemo<CustomNameRecord[]>(() => {
+    const map = roomCode && roomData ? roomCustomNames : localCustomNames;
+    return Object.values(map).sort((a, b) => b.createdAt - a.createdAt);
+  }, [roomCode, roomData, roomCustomNames, localCustomNames]);
+
+  const allNames = useMemo<BabyName[]>(() => {
+    const customBabyNames = activeCustomRecords.map(customRecordToBabyName);
+    return [...customBabyNames, ...BABY_NAMES];
+  }, [activeCustomRecords]);
+
+  const nameById = useMemo<Record<string, BabyName>>(
+    () => Object.fromEntries(allNames.map((entry) => [entry.id, entry])),
+    [allNames],
+  );
+
+  const orderedNames = useMemo(() => {
+    const customPart = activeCustomRecords.map(customRecordToBabyName);
+    const shuffledBuiltIn = shuffleNames(BABY_NAMES, deckSeed);
+    return [...customPart, ...shuffledBuiltIn];
+  }, [activeCustomRecords, deckSeed]);
+
+  const activeSurname = useMemo(() => {
+    if (roomCode && roomData && typeof roomData.surname === 'string') {
+      return roomData.surname;
+    }
+    return localSurname;
+  }, [roomCode, roomData, localSurname]);
+
+  // Layer base swipes + optimistic overrides for instant 0ms UI updates on Swipe / Undo / Reset
   const mySwipes = useMemo<Record<string, SwipeDecision>>(() => {
-    const remote = currentUid ? roomData?.members?.[currentUid]?.swipes : undefined;
-    return remote ? { ...localSwipes, ...remote } : localSwipes;
-  }, [localSwipes, roomData, currentUid]);
+    const base =
+      roomCode && currentUid && roomData?.members?.[currentUid]
+        ? { ...(roomData.members[currentUid].swipes ?? {}) }
+        : { ...localSwipes };
+
+    for (const [id, override] of Object.entries(optimisticSwipes)) {
+      if (override === null) {
+        delete base[id];
+      } else {
+        base[id] = override;
+      }
+    }
+    return base;
+  }, [localSwipes, roomCode, roomData, currentUid, optimisticSwipes]);
 
   const partnerMember = useMemo(() => {
     if (!roomData || !currentUid) return null;
@@ -247,31 +362,35 @@ export const App: React.FC = () => {
   );
 
   const matches = useMemo(
-    () => computeMatches(BABY_NAMES, mySwipes, partnerSwipes),
-    [mySwipes, partnerSwipes],
+    () => computeMatches(allNames, mySwipes, partnerSwipes),
+    [allNames, mySwipes, partnerSwipes],
   );
 
   const matchedIds = useMemo(() => new Set(matches.map((m) => m.id)), [matches]);
 
   const likedNames = useMemo(
-    () => BABY_NAMES.filter((item) => mySwipes[item.id] === 'like'),
-    [mySwipes],
+    () => allNames.filter((item) => mySwipes[item.id] === 'like'),
+    [allNames, mySwipes],
   );
 
-  // Detect brand-new mutual matches in real time and celebrate them once
+  // Bug #5 fix: queue EVERY unseen mutual match so multiple matches while away are all celebrated
   useEffect(() => {
     if (!roomCode || matches.length === 0) return;
     const seenKey = `${SEEN_MATCHES_KEY}_${roomCode}`;
     const seenIds = new Set<string>(loadJsonStorage<string[]>(seenKey, []));
-    const newlyMatched = matches.find((m) => !seenIds.has(m.id));
-    if (newlyMatched) {
-      matches.forEach((m) => seenIds.add(m.id));
+    const brandNew = matches.filter((m) => !seenIds.has(m.id));
+    if (brandNew.length > 0) {
+      brandNew.forEach((m) => seenIds.add(m.id));
       try {
         localStorage.setItem(seenKey, JSON.stringify(Array.from(seenIds)));
       } catch {
         // Ignore
       }
-      setCelebratingMatch(newlyMatched);
+      setMatchQueue((prev) => {
+        const queuedIds = new Set(prev.map((item) => item.id));
+        const toAppend = brandNew.filter((item) => !queuedIds.has(item.id));
+        return toAppend.length > 0 ? [...prev, ...toAppend] : prev;
+      });
     }
   }, [matches, roomCode]);
 
@@ -280,13 +399,16 @@ export const App: React.FC = () => {
       setProgrammaticSwipe(null);
       setLastSwipe({ nameId: name.id, decision });
 
-      setLocalSwipes((prev) => ({
-        ...prev,
-        [name.id]: decision,
-      }));
+      setLocalSwipes((prev) => ({ ...prev, [name.id]: decision }));
+      setOptimisticSwipes((prev) => ({ ...prev, [name.id]: decision }));
 
       if (firebaseConfig && roomCode) {
         recordRoomSwipe(firebaseConfig, roomCode, name.id, decision).catch((err) => {
+          setOptimisticSwipes((prev) => {
+            const next = { ...prev };
+            delete next[name.id];
+            return next;
+          });
           setSyncError(formatFirebaseError(err));
         });
       }
@@ -294,6 +416,7 @@ export const App: React.FC = () => {
     [firebaseConfig, roomCode],
   );
 
+  // Bug #3 fix: optimistic undo updates UI immediately even before Firestore round-trip completes
   const handleUndoLast = useCallback(() => {
     if (!lastSwipe) return;
     const { nameId } = lastSwipe;
@@ -304,22 +427,66 @@ export const App: React.FC = () => {
       delete next[nameId];
       return next;
     });
+    setOptimisticSwipes((prev) => ({ ...prev, [nameId]: null }));
+
+    // Allow re-celebrating if this name had just matched
+    if (roomCode) {
+      const seenKey = `${SEEN_MATCHES_KEY}_${roomCode}`;
+      const seen = loadJsonStorage<string[]>(seenKey, []).filter((id) => id !== nameId);
+      try {
+        localStorage.setItem(seenKey, JSON.stringify(seen));
+      } catch {
+        // Ignore
+      }
+    }
 
     if (firebaseConfig && roomCode) {
       removeRoomSwipe(firebaseConfig, roomCode, nameId).catch((err) => {
+        setOptimisticSwipes((prev) => {
+          const next = { ...prev };
+          delete next[nameId];
+          return next;
+        });
         setSyncError(formatFirebaseError(err));
       });
     }
 
-    const undoneName = BABY_NAME_BY_ID[nameId]?.name;
+    const undoneName = nameById[nameId]?.name;
     if (undoneName) {
       showToast(`Ångrade ${undoneName}`);
     }
-  }, [lastSwipe, firebaseConfig, roomCode, showToast]);
+  }, [lastSwipe, firebaseConfig, roomCode, nameById, showToast]);
+
+  const handleUnlikeName = useCallback(
+    (item: BabyName) => {
+      setLocalSwipes((prev) => ({ ...prev, [item.id]: 'pass' }));
+      setOptimisticSwipes((prev) => ({ ...prev, [item.id]: 'pass' }));
+      if (firebaseConfig && roomCode) {
+        recordRoomSwipe(firebaseConfig, roomCode, item.id, 'pass').catch((err) => {
+          setOptimisticSwipes((prev) => {
+            const next = { ...prev };
+            delete next[item.id];
+            return next;
+          });
+          setSyncError(formatFirebaseError(err));
+        });
+      }
+      showToast(`Tog bort ${item.name} från gillade`);
+    },
+    [firebaseConfig, roomCode, showToast],
+  );
+
+  const activeCelebration = matchQueue[0] ?? null;
 
   // Keyboard shortcuts for desktop swiping
   useEffect(() => {
-    if (activeTab !== 'swipe' || showSetupModal || celebratingMatch || unseenDeck.length === 0) {
+    if (
+      activeTab !== 'swipe' ||
+      showSetupModal ||
+      showAddCustomModal ||
+      activeCelebration ||
+      unseenDeck.length === 0
+    ) {
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -333,7 +500,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, showSetupModal, celebratingMatch, unseenDeck.length]);
+  }, [activeTab, showSetupModal, showAddCustomModal, activeCelebration, unseenDeck.length]);
 
   const handleSaveFirebaseConfig = (config: FirebaseWebConfig) => {
     saveLocalFirebaseConfig(config);
@@ -348,6 +515,7 @@ export const App: React.FC = () => {
     setFirebaseConfig(DEFAULT_FIREBASE_CONFIG);
     setRoomCode(null);
     setRoomData(null);
+    setOptimisticSwipes({});
     localStorage.removeItem(ROOM_STORAGE_KEY);
     setShowSetupModal(false);
     showToast('Frånkopplad från Firebase');
@@ -363,10 +531,13 @@ export const App: React.FC = () => {
       const { roomCode: createdCode, uid } = await createCoupleRoom(
         firebaseConfig,
         displayName || 'Partner 1',
-        localSwipes,
+        mySwipes,
+        localSurname,
+        localCustomNames,
       );
       setCurrentUid(uid);
       setRoomCode(createdCode);
+      setOptimisticSwipes({});
       localStorage.setItem(ROOM_STORAGE_KEY, createdCode);
       showToast(`Parrum ${createdCode} skapat!`);
     } catch (err) {
@@ -385,11 +556,12 @@ export const App: React.FC = () => {
         firebaseConfig,
         code,
         displayName || 'Partner 2',
-        localSwipes,
+        mySwipes,
       );
       setCurrentUid(uid);
       setRoomCode(joinedCode);
       setPendingInviteCode('');
+      setOptimisticSwipes({});
       localStorage.setItem(ROOM_STORAGE_KEY, joinedCode);
       showToast(`Ansluten till ${joinedCode}!`);
     } catch (err) {
@@ -400,6 +572,7 @@ export const App: React.FC = () => {
   const handleLeaveRoom = () => {
     setRoomCode(null);
     setRoomData(null);
+    setOptimisticSwipes({});
     localStorage.removeItem(ROOM_STORAGE_KEY);
     showToast('Lämnade parrummet');
   };
@@ -450,20 +623,105 @@ export const App: React.FC = () => {
     });
   };
 
-  const handleDisplayNameChange = (value: string) => {
-    setDisplayName(value);
-    if (firebaseConfig && roomCode && value.trim()) {
-      updateMemberDisplayName(firebaseConfig, roomCode, value).catch(() => {
-        // Ignore transient name update errors
-      });
+  const handleSaveSurname = async (nextSurname: string) => {
+    const trimmed = nextSurname.trim().slice(0, 40);
+    setLocalSurname(trimmed);
+    if (firebaseConfig && roomCode) {
+      try {
+        await updateRoomSurname(firebaseConfig, roomCode, trimmed);
+      } catch (err) {
+        setSyncError(formatFirebaseError(err));
+        return;
+      }
     }
+    showToast(trimmed ? `Efternamn "${trimmed}" sparat` : 'Efternamn borttaget');
   };
 
-  const handleResetLocalProgress = () => {
+  const handleAddCustomName = async (
+    rawName: string,
+    gender: NameGender,
+    meaning: string,
+    autoLike: boolean,
+  ) => {
+    if (firebaseConfig && roomCode) {
+      const record = await addRoomCustomName(
+        firebaseConfig,
+        roomCode,
+        rawName,
+        gender,
+        meaning,
+        autoLike,
+      );
+      if (autoLike) {
+        setOptimisticSwipes((prev) => ({ ...prev, [record.id]: 'like' }));
+      }
+      showToast(`Lade till "${record.name}"!`);
+      return;
+    }
+
+    const cleanName = rawName.trim().slice(0, 30);
+    const id = buildCustomNameId(cleanName);
+    const record: CustomNameRecord = {
+      id,
+      name: cleanName,
+      gender,
+      meaning: meaning.trim().slice(0, 120),
+      addedBy: currentUid || 'local',
+      createdAt: Date.now(),
+    };
+    setLocalCustomNames((prev) => ({ ...prev, [id]: record }));
+    if (autoLike) {
+      setLocalSwipes((prev) => ({ ...prev, [id]: 'like' }));
+    }
+    showToast(`Lade till "${cleanName}"!`);
+  };
+
+  const handleRemoveCustomName = async (nameId: string) => {
+    if (firebaseConfig && roomCode) {
+      try {
+        await removeRoomCustomName(firebaseConfig, roomCode, nameId);
+        showToast('Tog bort eget namnförslag');
+      } catch (err) {
+        setSyncError(formatFirebaseError(err));
+      }
+      return;
+    }
+    setLocalCustomNames((prev) => {
+      const next = { ...prev };
+      delete next[nameId];
+      return next;
+    });
+    showToast('Tog bort eget namnförslag');
+  };
+
+  // Bug #1 fix: reset BOTH local and Firestore member swipes when connected to a room
+  const handleResetMySwipes = async () => {
+    const prevIds = Object.keys(mySwipes);
+    const clearedOverrides: Record<string, null> = {};
+    for (const id of prevIds) {
+      clearedOverrides[id] = null;
+    }
+
     setLocalSwipes({});
     setLastSwipe(null);
+    setMatchQueue([]);
     localStorage.removeItem(SWIPES_STORAGE_KEY);
-    showToast('Lokal historik rensad');
+    if (roomCode) {
+      localStorage.removeItem(`${SEEN_MATCHES_KEY}_${roomCode}`);
+    }
+
+    if (firebaseConfig && roomCode) {
+      setOptimisticSwipes(clearedOverrides);
+      try {
+        await resetRoomMemberSwipes(firebaseConfig, roomCode);
+        setOptimisticSwipes({});
+      } catch (err) {
+        setOptimisticSwipes({});
+        setSyncError(formatFirebaseError(err));
+        return;
+      }
+    }
+    showToast('Dina swipes är nollställda');
   };
 
   const totalSeenCount = Object.keys(mySwipes).length;
@@ -511,54 +769,70 @@ export const App: React.FC = () => {
         {activeTab === 'swipe' && (
           <>
             <div className="filter-bar">
-              <div className="filter-row" role="group" aria-label="Filtrera på kön">
-                {(
-                  [
-                    ['alla', 'Alla'],
-                    ['flicka', 'Flicknamn'],
-                    ['pojke', 'Pojknamn'],
-                    ['unisex', 'Könsneutrala'],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`filter-pill ${genderFilter === key ? 'filter-pill--active' : ''}`}
-                    onClick={() => setGenderFilter(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
+              <div className="filter-toolbar">
+                <div className="filter-row" role="group" aria-label="Filtrera på kön">
+                  {(
+                    [
+                      ['alla', 'Alla'],
+                      ['flicka', 'Flicka'],
+                      ['pojke', 'Pojke'],
+                      ['unisex', 'Unisex'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`filter-pill ${genderFilter === key ? 'filter-pill--active' : ''}`}
+                      onClick={() => setGenderFilter(key)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  id="toggle-origin-filter-btn"
+                  type="button"
+                  className={`filter-toggle-btn ${
+                    showOriginFilter || originFilter !== 'alla' ? 'filter-toggle-btn--active' : ''
+                  }`}
+                  aria-expanded={showOriginFilter}
+                  aria-label="Filtrera på ursprung"
+                  onClick={() => setShowOriginFilter((prev) => !prev)}
+                >
+                  <SlidersHorizontal size={15} />
+                  {originFilter !== 'alla' && <span className="filter-active-dot" />}
+                </button>
               </div>
 
-              <div className="filter-row" role="group" aria-label="Filtrera på ursprung">
-                {(
-                  [
-                    ['alla', 'Alla'],
-                    ['svenskt', 'Svenska'],
-                    ['nordiskt', 'Nordiska'],
-                    ['engelskt', 'Internationella'],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`filter-pill filter-pill--sub ${
-                      originFilter === key ? 'filter-pill--active' : ''
-                    }`}
-                    onClick={() => setOriginFilter(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              {showOriginFilter && (
+                <div className="filter-row" role="group" aria-label="Filtrera på ursprung">
+                  {(
+                    [
+                      ['alla', 'Alla ursprung'],
+                      ['svenskt', 'Svenska'],
+                      ['nordiskt', 'Nordiska'],
+                      ['engelskt', 'Internationella'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`filter-pill filter-pill--sub ${
+                        originFilter === key ? 'filter-pill--active' : ''
+                      }`}
+                      onClick={() => setOriginFilter(key)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div className="deck-meta-row">
+                <span>{unseenDeck.length} kvar i filtret</span>
                 <span>
-                  {unseenDeck.length} kvar i filtret
-                </span>
-                <span>
-                  {totalSeenCount} av {BABY_NAMES.length} sedda
+                  {totalSeenCount} av {allNames.length} sedda
                 </span>
               </div>
             </div>
@@ -570,6 +844,7 @@ export const App: React.FC = () => {
                     key={currentCard.id}
                     currentName={currentCard}
                     nextName={nextCard}
+                    surname={activeSurname}
                     programmaticSwipe={programmaticSwipe}
                     onSwipeComplete={handleSwipeComplete}
                   />
@@ -616,13 +891,13 @@ export const App: React.FC = () => {
                     <CheckCircle2 size={28} />
                   </div>
                   <h2>
-                    {totalSeenCount >= BABY_NAMES.length
+                    {totalSeenCount >= allNames.length
                       ? 'Alla namn klara!'
                       : 'Inga fler namn i detta filter'}
                   </h2>
                   <p>
-                    {totalSeenCount >= BABY_NAMES.length
-                      ? 'Ni har gått igenom hela namnlistan. Kika in era matchningar för att välja er favorit!'
+                    {totalSeenCount >= allNames.length
+                      ? 'Ni har gått igenom hela namnlistan. Kika in era matchningar eller lägg till egna namnförslag!'
                       : 'Byt filter ovan för att se fler namn — redan swipade namn visas aldrig igen.'}
                   </p>
                   <div className="btn-row" style={{ width: '100%' }}>
@@ -657,6 +932,7 @@ export const App: React.FC = () => {
           <MatchesView
             matches={matches}
             favorites={roomData?.favorites ?? {}}
+            surname={activeSurname}
             partnerName={partnerMember?.displayName}
             isConnectedToRoom={Boolean(roomCode && firebaseConfig)}
             onToggleFavorite={handleToggleFavorite}
@@ -665,7 +941,13 @@ export const App: React.FC = () => {
         )}
 
         {activeTab === 'liked' && (
-          <LikedView likedNames={likedNames} matchedIds={matchedIds} />
+          <LikedView
+            likedNames={likedNames}
+            matchedIds={matchedIds}
+            surname={activeSurname}
+            onUnlike={handleUnlikeName}
+            onOpenAddCustomName={() => setShowAddCustomModal(true)}
+          />
         )}
 
         {activeTab === 'couple' && (
@@ -678,19 +960,25 @@ export const App: React.FC = () => {
             roomData={roomData}
             currentUid={currentUid}
             displayName={displayName}
+            surname={activeSurname}
+            customNames={activeCustomRecords}
             mySeenCount={totalSeenCount}
             myLikedCount={likedNames.length}
-            totalNamesCount={BABY_NAMES.length}
+            totalNamesCount={allNames.length}
             matchCount={matches.length}
-            initialJoinCode={pendingInviteCode}
-            onDisplayNameChange={handleDisplayNameChange}
+            pendingInviteCode={pendingInviteCode}
+            onDisplayNameChange={setDisplayName}
+            onSaveSurname={handleSaveSurname}
             onCreateRoom={handleCreateRoom}
             onJoinRoom={handleJoinRoom}
+            onDismissInvite={() => setPendingInviteCode('')}
             onLeaveRoom={handleLeaveRoom}
             onOpenSetupModal={() => setShowSetupModal(true)}
+            onOpenAddCustomName={() => setShowAddCustomModal(true)}
+            onRemoveCustomName={handleRemoveCustomName}
             onCopyInviteLink={handleCopyInviteLink}
             onShareInviteLink={handleShareInviteLink}
-            onResetLocalProgress={handleResetLocalProgress}
+            onResetMySwipes={handleResetMySwipes}
           />
         )}
       </main>
@@ -738,15 +1026,26 @@ export const App: React.FC = () => {
         </button>
       </nav>
 
-      {celebratingMatch && (
+      {activeCelebration && (
         <MatchModal
-          matchedName={celebratingMatch}
+          matchedName={activeCelebration}
+          remainingCount={matchQueue.length - 1}
+          surname={activeSurname}
           partnerName={partnerMember?.displayName}
-          onContinue={() => setCelebratingMatch(null)}
+          onContinue={() => setMatchQueue((prev) => prev.slice(1))}
           onViewMatches={() => {
-            setCelebratingMatch(null);
+            setMatchQueue([]);
             setActiveTab('matches');
           }}
+        />
+      )}
+
+      {showAddCustomModal && (
+        <AddCustomNameModal
+          existingNames={allNames}
+          isConnectedToRoom={Boolean(roomCode && firebaseConfig)}
+          onAdd={handleAddCustomName}
+          onClose={() => setShowAddCustomModal(false)}
         />
       )}
 

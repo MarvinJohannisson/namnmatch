@@ -1,6 +1,8 @@
 import { deleteApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, onAuthStateChanged, signInAnonymously, type Auth } from 'firebase/auth';
 import {
+  collection,
+  deleteDoc,
   deleteField,
   doc,
   getDoc,
@@ -11,7 +13,14 @@ import {
   type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
-import type { FirebaseWebConfig, RoomData, SwipeDecision } from '../types';
+import type {
+  CustomNameRecord,
+  FirebaseWebConfig,
+  NameGender,
+  RoomData,
+  SwipeDecision,
+} from '../types';
+import { buildCustomNameId } from '../data/names';
 import { generateRoomCode, normalizeRoomCode } from '../utils/deck';
 
 interface FirebaseClient {
@@ -85,18 +94,20 @@ export function formatFirebaseError(err: unknown): string {
     return 'Aktivera "Anonym inloggning" (Anonymous) under Authentication → Sign-in method i Firebase Console.';
   }
   if (code.includes('permission-denied') || msg.includes('Missing or insufficient permissions')) {
-    return 'Åtkomst nekad i Firestore. Kontrollera att du har publicerat säkerhetsreglerna från firestore.rules i Firebase Console.';
+    return 'Åtkomst nekad i Firestore. Kontrollera att du har rätt rumskod eller uppdatera sidan.';
   }
   if (code.includes('unavailable') || msg.includes('offline')) {
-    return 'Kunde inte nå Firestore just nu. Kontrollera internetuppkopplingen och att Firestore-databasen är skapad.';
+    return 'Kunde inte nå databasen just nu. Kontrollera internetuppkopplingen.';
   }
-  return msg || 'Något gick fel vid anslutningen till Firebase.';
+  return msg || 'Något gick fel vid anslutningen.';
 }
 
 export async function createCoupleRoom(
   config: FirebaseWebConfig,
   displayName: string,
   initialSwipes: Record<string, SwipeDecision>,
+  initialSurname = '',
+  initialCustomNames: Record<string, CustomNameRecord> = {},
 ): Promise<{ roomCode: string; uid: string }> {
   const { client, uid } = await ensureFirebaseClient(config);
 
@@ -111,7 +122,6 @@ export async function createCoupleRoom(
         typeof err === 'object' && err !== null && 'code' in err
           ? String((err as { code?: unknown }).code ?? '')
           : '';
-      // A full 2-member room with this code denies getDoc; treat as a collision and retry
       if (code.includes('permission-denied')) continue;
       throw err;
     }
@@ -122,16 +132,25 @@ export async function createCoupleRoom(
       createdAt: now,
       memberUids: [uid],
       favorites: {},
+      surname: initialSurname.trim().slice(0, 40),
       members: {
         [uid]: {
           uid,
-          displayName: displayName.trim() || 'Partner 1',
+          displayName: displayName.trim().slice(0, 40) || 'Partner 1',
           joinedAt: now,
           updatedAt: now,
           swipes: initialSwipes,
         },
       },
     });
+
+    // Migrate any locally added custom names into the room's customNames subcollection
+    for (const item of Object.values(initialCustomNames)) {
+      await addRoomCustomName(config, roomCode, item.name, item.gender, item.meaning, false).catch(
+        () => {},
+      );
+    }
+
     return { roomCode, uid };
   }
 
@@ -157,7 +176,7 @@ export async function joinCoupleRoom(
     throw new Error(`Hittade inget parrum med koden ${roomCode}. Kontrollera koden och försök igen.`);
   }
 
-  const data = snap.data() as RoomData & { memberUids?: string[] };
+  const data = snap.data() as RoomData;
   const existingUids = Array.isArray(data.memberUids)
     ? data.memberUids
     : Object.keys(data.members ?? {});
@@ -180,7 +199,8 @@ export async function joinCoupleRoom(
     memberUids: nextUids,
     [`members.${uid}`]: {
       uid,
-      displayName: displayName.trim() || (nextUids.length === 1 ? 'Partner 1' : 'Partner 2'),
+      displayName:
+        displayName.trim().slice(0, 40) || (nextUids.length === 1 ? 'Partner 1' : 'Partner 2'),
       joinedAt: data.members?.[uid]?.joinedAt ?? now,
       updatedAt: now,
       swipes: mergedSwipes,
@@ -230,6 +250,46 @@ export function subscribeToRoom(
   };
 }
 
+export function subscribeToRoomCustomNames(
+  config: FirebaseWebConfig,
+  roomCode: string,
+  onData: (records: Record<string, CustomNameRecord>) => void,
+  onError: (message: string) => void,
+): () => void {
+  let active = true;
+  let unsubscribe: Unsubscribe | null = null;
+
+  ensureFirebaseClient(config)
+    .then(({ client }) => {
+      if (!active) return;
+      const colRef = collection(client.db, 'rooms', normalizeRoomCode(roomCode), 'customNames');
+      unsubscribe = onSnapshot(
+        colRef,
+        (snap) => {
+          if (!active) return;
+          const map: Record<string, CustomNameRecord> = {};
+          snap.forEach((docSnap) => {
+            map[docSnap.id] = docSnap.data() as CustomNameRecord;
+          });
+          onData(map);
+        },
+        (err) => {
+          if (!active) return;
+          onError(formatFirebaseError(err));
+        },
+      );
+    })
+    .catch((err) => {
+      if (!active) return;
+      onError(formatFirebaseError(err));
+    });
+
+  return () => {
+    active = false;
+    unsubscribe?.();
+  };
+}
+
 export async function recordRoomSwipe(
   config: FirebaseWebConfig,
   roomCode: string,
@@ -257,6 +317,18 @@ export async function removeRoomSwipe(
   });
 }
 
+export async function resetRoomMemberSwipes(
+  config: FirebaseWebConfig,
+  roomCode: string,
+): Promise<void> {
+  const { client, uid } = await ensureFirebaseClient(config);
+  const roomRef = doc(client.db, 'rooms', normalizeRoomCode(roomCode));
+  await updateDoc(roomRef, {
+    [`members.${uid}.swipes`]: {},
+    [`members.${uid}.updatedAt`]: Date.now(),
+  });
+}
+
 export async function toggleRoomFavorite(
   config: FirebaseWebConfig,
   roomCode: string,
@@ -270,15 +342,58 @@ export async function toggleRoomFavorite(
   });
 }
 
-export async function updateMemberDisplayName(
+export async function updateRoomSurname(
   config: FirebaseWebConfig,
   roomCode: string,
-  displayName: string,
+  surname: string,
 ): Promise<void> {
-  const { client, uid } = await ensureFirebaseClient(config);
+  const { client } = await ensureFirebaseClient(config);
   const roomRef = doc(client.db, 'rooms', normalizeRoomCode(roomCode));
   await updateDoc(roomRef, {
-    [`members.${uid}.displayName`]: displayName.trim() || 'Partner',
-    [`members.${uid}.updatedAt`]: Date.now(),
+    surname: surname.trim().slice(0, 40),
   });
+}
+
+export async function addRoomCustomName(
+  config: FirebaseWebConfig,
+  roomCode: string,
+  rawName: string,
+  gender: NameGender,
+  meaning: string,
+  autoLikeByAdder: boolean,
+): Promise<CustomNameRecord> {
+  const cleanName = rawName.trim().slice(0, 30);
+  if (cleanName.length < 2) {
+    throw new Error('Skriv in ett namn med minst 2 bokstäver.');
+  }
+  const id = buildCustomNameId(cleanName);
+  const { client, uid } = await ensureFirebaseClient(config);
+  const cleanCode = normalizeRoomCode(roomCode);
+  const now = Date.now();
+  const record: CustomNameRecord = {
+    id,
+    name: cleanName,
+    gender,
+    meaning: meaning.trim().slice(0, 120),
+    addedBy: uid,
+    createdAt: now,
+  };
+
+  const customRef = doc(client.db, 'rooms', cleanCode, 'customNames', id);
+  await setDoc(customRef, record);
+
+  if (autoLikeByAdder) {
+    await recordRoomSwipe(config, cleanCode, id, 'like');
+  }
+  return record;
+}
+
+export async function removeRoomCustomName(
+  config: FirebaseWebConfig,
+  roomCode: string,
+  nameId: string,
+): Promise<void> {
+  const { client } = await ensureFirebaseClient(config);
+  const customRef = doc(client.db, 'rooms', normalizeRoomCode(roomCode), 'customNames', nameId);
+  await deleteDoc(customRef);
 }

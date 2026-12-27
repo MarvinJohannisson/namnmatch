@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BABY_NAMES } from '../data/names';
+import { BABY_NAMES, buildCustomNameId, customRecordToBabyName } from '../data/names';
 import {
   buildUnseenDeck,
   computeMatches,
@@ -11,10 +11,10 @@ import {
   encodeConfigForUrl,
   parseFirebaseConfigInput,
 } from '../firebaseConfig';
-import type { SwipeDecision } from '../types';
+import type { CustomNameRecord, SwipeDecision } from '../types';
 
 describe('BABY_NAMES catalog integrity', () => {
-  it('contains over 220 unique baby names with zero duplicate IDs or names', () => {
+  it('contains over 220 unique baby names with zero duplicate IDs, names, or colliding variants', () => {
     expect(BABY_NAMES.length).toBeGreaterThan(220);
 
     const ids = new Set(BABY_NAMES.map((n) => n.id));
@@ -22,6 +22,13 @@ describe('BABY_NAMES catalog integrity', () => {
 
     expect(ids.size).toBe(BABY_NAMES.length);
     expect(names.size).toBe(BABY_NAMES.length);
+
+    // Ensure spelling variants do not duplicate any primary card name
+    for (const entry of BABY_NAMES) {
+      for (const variant of entry.variants ?? []) {
+        expect(names.has(variant.toLowerCase())).toBe(false);
+      }
+    }
   });
 
   it('includes Swedish, Nordic, and Sweden-common English names across all genders', () => {
@@ -33,12 +40,11 @@ describe('BABY_NAMES catalog integrity', () => {
   });
 });
 
-describe('Deck & strict no-repeat guarantee', () => {
+describe('Deck, custom names & strict no-repeat guarantee', () => {
   it('never shows an already-swiped name again regardless of filters', () => {
     const ordered = shuffleNames(BABY_NAMES, 'test-seed-1');
     const swipes: Record<string, SwipeDecision> = {};
 
-    // Swipe through the first 50 names alternating like and pass
     for (let i = 0; i < 50; i++) {
       const deck = buildUnseenDeck(ordered, swipes, 'alla', 'alla');
       const current = deck[0];
@@ -54,13 +60,32 @@ describe('Deck & strict no-repeat guarantee', () => {
       expect(remainingAll.some((item) => item.id === seenId)).toBe(false);
     }
 
-    // Switching filters must still exclude swiped names
     const remainingGirls = buildUnseenDeck(ordered, swipes, 'flicka', 'svenskt');
     for (const item of remainingGirls) {
       expect(swipes[item.id]).toBeUndefined();
       expect(item.gender).toBe('flicka');
       expect(item.origin).toBe('svenskt');
     }
+  });
+
+  it('surfaces custom partner suggestions first even when an origin filter is active', () => {
+    const customRec: CustomNameRecord = {
+      id: buildCustomNameId('Majlis'),
+      name: 'Majlis',
+      gender: 'flicka',
+      meaning: 'Efter mormor',
+      addedBy: 'uid-partner',
+      createdAt: Date.now(),
+    };
+    const combined = [customRecordToBabyName(customRec), ...BABY_NAMES];
+    const deck = buildUnseenDeck(combined, {}, 'flicka', 'nordiskt');
+
+    expect(deck[0]?.id).toBe('custom-majlis');
+    expect(deck[0]?.origin).toBe('eget');
+
+    // Once swiped, it must never appear again
+    const deckAfterSwipe = buildUnseenDeck(combined, { 'custom-majlis': 'like' }, 'flicka', 'nordiskt');
+    expect(deckAfterSwipe.some((item) => item.id === 'custom-majlis')).toBe(false);
   });
 
   it('computes mutual matches only when both partners liked the name', () => {

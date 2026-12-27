@@ -1088,6 +1088,182 @@ button {
   flex: 1;
 }
 
+/* Simplified Single-Row Filter Toolbar */
+.filter-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.filter-toggle-btn {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-full);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+
+.filter-toggle-btn:active {
+  transform: scale(0.94);
+}
+
+.filter-toggle-btn--active {
+  background: var(--ink-primary);
+  color: #ffffff;
+}
+
+.filter-active-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-heart);
+}
+
+/* Surname Preview & Spelling Variants on Card */
+.card-surname {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  color: var(--ink-muted);
+}
+
+.card-variants {
+  margin: 8px 0 0;
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+/* Custom Suggestion Origin Badge & Card Tint */
+.origin-badge--eget {
+  background: var(--accent-heart-soft);
+  color: var(--accent-heart-deep);
+}
+
+.name-card--eget::before {
+  background: radial-gradient(circle, rgba(200, 90, 75, 0.2), transparent 70%);
+}
+
+/* Match Modal Surname & Proper Meaning Styling */
+.match-surname {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+.match-meaning-detail {
+  margin: -12px auto 18px;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+  line-height: 1.45;
+  max-width: 265px;
+}
+
+/* Split View Header & Inline Empty Filter State */
+.view-header--split {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.name-row-surname {
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+.inline-empty {
+  background: var(--bg-surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 28px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.inline-empty p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ink-secondary);
+}
+
+.unlike-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--ink-muted);
+  background: var(--bg-subtle);
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+
+.unlike-btn:hover {
+  background: var(--accent-heart-soft);
+  color: var(--accent-heart);
+}
+
+.unlike-btn:active {
+  transform: scale(0.92);
+}
+
+/* Focused Invite Card & Custom Names List */
+.section-card--invite {
+  border-color: rgba(200, 90, 75, 0.28);
+  background: linear-gradient(160deg, #ffffff 65%, #fdf4f2 100%);
+}
+
+.invite-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-heart);
+  margin-bottom: 4px;
+}
+
+.custom-name-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 16px;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.checkbox-row input[type='checkbox'] {
+  margin-top: 2px;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent-heart);
+  flex-shrink: 0;
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
