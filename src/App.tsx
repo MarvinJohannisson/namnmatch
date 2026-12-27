@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Flame,
   Heart,
+  RefreshCw,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
@@ -37,6 +38,7 @@ import {
   toggleRoomFavorite,
   updateRoomSurname,
 } from './services/firebaseSync';
+import { registerPwaUpdates } from './services/pwaUpdate';
 import type {
   BabyName,
   CustomNameRecord,
@@ -156,6 +158,11 @@ export const App: React.FC = () => {
   const [showAddCustomModal, setShowAddCustomModal] = useState(false);
   const [matchQueue, setMatchQueue] = useState<BabyName[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [updateAvailable, setUpdateAvailable] = useState(false);
+
+  useEffect(() => {
+    return registerPwaUpdates(() => setUpdateAvailable(true));
+  }, []);
 
   const toastTimerRef = useRef<number | null>(null);
   const showToast = useCallback((msg: string) => {
@@ -764,6 +771,18 @@ export const App: React.FC = () => {
               : 'Koppla synk'}
         </button>
       </header>
+
+      {updateAvailable && (
+        <button
+          id="update-bar"
+          type="button"
+          className="update-bar"
+          onClick={() => window.location.reload()}
+        >
+          <RefreshCw size={15} />
+          <span>Ny version tillgänglig — tryck för att uppdatera</span>
+        </button>
+      )}
 
       <main className="app-main">
         {activeTab === 'swipe' && (
