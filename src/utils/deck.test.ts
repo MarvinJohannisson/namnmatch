@@ -14,8 +14,8 @@ import {
 import type { CustomNameRecord, SwipeDecision } from '../types';
 
 describe('BABY_NAMES catalog integrity', () => {
-  it('contains over 900 unique baby names with zero duplicates, colliding variants, or empty meanings', () => {
-    expect(BABY_NAMES.length).toBeGreaterThanOrEqual(900);
+  it('contains over 1,500 unique baby names with zero duplicates, colliding variants, or empty meanings', () => {
+    expect(BABY_NAMES.length).toBeGreaterThanOrEqual(1500);
 
     const ids = new Set(BABY_NAMES.map((n) => n.id));
     const names = new Set(BABY_NAMES.map((n) => n.name.toLowerCase()));

@@ -1,6 +1,6 @@
 # Namnmatch
 
-En mobilvänlig, Tinder-liknande barnnamnsapp där du och din sambo kan swipa på varsin telefon bland **över 1 000 svenska, fornnordiska och internationella namn** (som förekommer i Sverige) och direkt se när ni matchar.
+En mobilvänlig, Tinder-liknande barnnamnsapp där du och din sambo kan swipa på varsin telefon bland **över 1 600 svenska, fornnordiska och internationella namn** (som förekommer i Sverige) och direkt se när ni matchar.
 
 - **Live via GitHub Pages:** https://marvinjohannisson.github.io/namnmatch/
 - **Varje namn visas bara en gång:** Alla swipes sparas så att inga namn upprepas.

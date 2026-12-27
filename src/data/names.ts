@@ -1,6 +1,8 @@
 import type { BabyName, CustomNameRecord, NameGender, NameOrigin } from '../types';
 import { EXTRA_SWEDISH_NAMES, type RawNameTuple } from './extraSwedishNames';
 import { EXTRA_NORSE_AND_INTL_NAMES } from './extraNorseAndIntlNames';
+import { EXTRA_NAMES_WAVE_2A } from './extraNamesWave2A';
+import { EXTRA_NAMES_WAVE_2B } from './extraNamesWave2B';
 
 export function toNameSlug(name: string): string {
   return name
@@ -358,6 +360,8 @@ const ALL_RAW_NAMES: RawNameTuple[] = [
   ...RAW_NAMES,
   ...EXTRA_SWEDISH_NAMES,
   ...EXTRA_NORSE_AND_INTL_NAMES,
+  ...EXTRA_NAMES_WAVE_2A,
+  ...EXTRA_NAMES_WAVE_2B,
 ];
 
 export const BABY_NAMES: BabyName[] = ALL_RAW_NAMES.reduce<BabyName[]>((acc, item) => {
