@@ -1,0 +1,214 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Calendar, Sparkles } from 'lucide-react';
+import type { BabyName, SwipeDecision } from '../types';
+import { GENDER_LABELS, ORIGIN_LABELS } from '../data/names';
+
+interface SwipeCardProps {
+  currentName: BabyName;
+  nextName?: BabyName;
+  programmaticSwipe: SwipeDecision | null;
+  onSwipeComplete: (name: BabyName, decision: SwipeDecision) => void;
+}
+
+const SWIPE_THRESHOLD = 95;
+
+export const SwipeCard: React.FC<SwipeCardProps> = ({
+  currentName,
+  nextName,
+  programmaticSwipe,
+  onSwipeComplete,
+}) => {
+  const [drag, setDrag] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const [flyOut, setFlyOut] = useState<SwipeDecision | null>(null);
+
+  const startPoint = useRef<{ x: number; y: number } | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
+  const commitTimeoutRef = useRef<number | null>(null);
+  const swipedNameIdRef = useRef<string | null>(null);
+
+  // Reset card state whenever the active name changes
+  useEffect(() => {
+    setDrag({ x: 0, y: 0 });
+    setIsDragging(false);
+    setFlyOut(null);
+    swipedNameIdRef.current = null;
+    startPoint.current = null;
+    pointerIdRef.current = null;
+  }, [currentName.id]);
+
+  // Cleanup timer on unmount
+  useEffect(() => {
+    return () => {
+      if (commitTimeoutRef.current !== null) {
+        window.clearTimeout(commitTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const triggerSwipe = (decision: SwipeDecision) => {
+    if (swipedNameIdRef.current === currentName.id) return;
+    swipedNameIdRef.current = currentName.id;
+    setIsDragging(false);
+    setFlyOut(decision);
+    commitTimeoutRef.current = window.setTimeout(() => {
+      onSwipeComplete(currentName, decision);
+    }, 240);
+  };
+
+  // Handle button/keyboard triggered swipes
+  useEffect(() => {
+    if (programmaticSwipe && swipedNameIdRef.current !== currentName.id) {
+      triggerSwipe(programmaticSwipe);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [programmaticSwipe, currentName.id]);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (flyOut) return;
+    pointerIdRef.current = e.pointerId;
+    startPoint.current = { x: e.clientX, y: e.clientY };
+    setIsDragging(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDragging || !startPoint.current || pointerIdRef.current !== e.pointerId) return;
+    const dx = e.clientX - startPoint.current.x;
+    const dy = (e.clientY - startPoint.current.y) * 0.25;
+    setDrag({ x: dx, y: dy });
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDragging || pointerIdRef.current !== e.pointerId) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    setIsDragging(false);
+    startPoint.current = null;
+    pointerIdRef.current = null;
+
+    if (drag.x >= SWIPE_THRESHOLD) {
+      triggerSwipe('like');
+    } else if (drag.x <= -SWIPE_THRESHOLD) {
+      triggerSwipe('pass');
+    } else {
+      setDrag({ x: 0, y: 0 });
+    }
+  };
+
+  const progress = Math.min(Math.abs(drag.x) / SWIPE_THRESHOLD, 1);
+  const likeOpacity = flyOut === 'like' ? 1 : drag.x > 16 ? progress : 0;
+  const passOpacity = flyOut === 'pass' ? 1 : drag.x < -16 ? progress : 0;
+
+  let transformStyle = `translate3d(${drag.x}px, ${drag.y}px, 0) rotate(${drag.x * 0.045}deg)`;
+  let opacityStyle = 1;
+
+  if (flyOut === 'like') {
+    transformStyle = 'translate3d(440px, -24px, 0) rotate(22deg)';
+    opacityStyle = 0;
+  } else if (flyOut === 'pass') {
+    transformStyle = 'translate3d(-440px, -24px, 0) rotate(-22deg)';
+    opacityStyle = 0;
+  }
+
+  const backScale = 0.945 + (flyOut ? 0.055 : progress * 0.045);
+  const backTranslateY = 14 - (flyOut ? 14 : progress * 10);
+
+  return (
+    <div className="card-stack" aria-live="polite">
+      {nextName && (
+        <div
+          className={`name-card name-card--back name-card--${nextName.origin}`}
+          style={{
+            transform: `scale(${backScale}) translateY(${backTranslateY}px)`,
+            opacity: flyOut ? 1 : 0.72 + progress * 0.25,
+          }}
+          aria-hidden="true"
+        >
+          <div className="card-top">
+            <span className={`origin-badge origin-badge--${nextName.origin}`}>
+              {ORIGIN_LABELS[nextName.origin]}
+            </span>
+            <span className="gender-label">{GENDER_LABELS[nextName.gender]}</span>
+          </div>
+          <div className="card-center">
+            <p className="card-name">{nextName.name}</p>
+            <p className="card-meaning">{nextName.meaning}</p>
+          </div>
+          <div className="card-bottom">
+            <span className="card-detail-item">
+              <Sparkles size={14} />
+              {nextName.vibe}
+            </span>
+            {nextName.namnsdag && (
+              <span className="card-detail-item">
+                <Calendar size={14} />
+                Namnsdag {nextName.namnsdag}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div
+        id="active-name-card"
+        className={`name-card name-card--active name-card--${currentName.origin} ${
+          !isDragging ? 'name-card--animating' : ''
+        }`}
+        style={{
+          transform: transformStyle,
+          opacity: opacityStyle,
+        }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        role="region"
+        aria-label={`Namnkort: ${currentName.name}`}
+      >
+        <div
+          className="swipe-stamp swipe-stamp--like"
+          style={{ opacity: likeOpacity }}
+          aria-hidden="true"
+        >
+          Gilla
+        </div>
+        <div
+          className="swipe-stamp swipe-stamp--pass"
+          style={{ opacity: passOpacity }}
+          aria-hidden="true"
+        >
+          Nej tack
+        </div>
+
+        <div className="card-top">
+          <span className={`origin-badge origin-badge--${currentName.origin}`}>
+            {ORIGIN_LABELS[currentName.origin]}
+          </span>
+          <span className="gender-label">{GENDER_LABELS[currentName.gender]}</span>
+        </div>
+
+        <div className="card-center">
+          <h2 className="card-name">{currentName.name}</h2>
+          <p className="card-meaning">{currentName.meaning}</p>
+        </div>
+
+        <div className="card-bottom">
+          <span className="card-detail-item">
+            <Sparkles size={14} />
+            {currentName.vibe}
+          </span>
+          {currentName.namnsdag ? (
+            <span className="card-detail-item">
+              <Calendar size={14} />
+              Namnsdag {currentName.namnsdag}
+            </span>
+          ) : (
+            <span className="card-detail-item">Swipa höger för att gilla</span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

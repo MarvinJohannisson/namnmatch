@@ -1,0 +1,18 @@
+{
+  "name": "Namnmatch — Barnnamn tillsammans",
+  "short_name": "Namnmatch",
+  "description": "Swipa på svenska, nordiska och internationella barnnamn på varsin telefon och se era matchningar i realtid.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#FAF7F2",
+  "lang": "sv",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
