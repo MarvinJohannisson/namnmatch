@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Calendar, Heart, Star, Users } from 'lucide-react';
 import type { BabyName, GenderFilter } from '../types';
 import { GENDER_LABELS, ORIGIN_LABELS } from '../data/names';
+import { PopularityMeters } from './PopularityMeters';
 
 interface MatchesViewProps {
   matches: BabyName[];
@@ -115,48 +116,51 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
               {sortedMatches.map((item) => {
                 const isFav = Boolean(favorites[item.id]);
                 return (
-                  <article key={item.id} className="name-row name-row--match">
-                    <div className="name-row-info">
-                      <div className="name-row-top">
-                        <span className="name-row-title">
-                          {item.name}
-                          {cleanSurname && (
-                            <span className="name-row-surname"> {cleanSurname}</span>
+                  <article key={item.id} className="name-row name-row--match name-row--with-meters">
+                    <div className="name-row-match-top">
+                      <div className="name-row-info">
+                        <div className="name-row-top">
+                          <span className="name-row-title">
+                            {item.name}
+                            {cleanSurname && (
+                              <span className="name-row-surname"> {cleanSurname}</span>
+                            )}
+                          </span>
+                          <span className={`origin-badge origin-badge--${item.origin}`}>
+                            {ORIGIN_LABELS[item.origin]}
+                          </span>
+                        </div>
+                        <p className="name-row-meaning">{item.meaning}</p>
+                        <div className="name-row-meta">
+                          <span>{GENDER_LABELS[item.gender]}</span>
+                          <span>·</span>
+                          <span>{item.vibe}</span>
+                          {item.variants && item.variants.length > 0 && (
+                            <>
+                              <span>·</span>
+                              <span>Alt: {item.variants.join(', ')}</span>
+                            </>
                           )}
-                        </span>
-                        <span className={`origin-badge origin-badge--${item.origin}`}>
-                          {ORIGIN_LABELS[item.origin]}
-                        </span>
+                          {item.namnsdag && (
+                            <>
+                              <span>·</span>
+                              <span className="card-detail-item">
+                                <Calendar size={12} /> {item.namnsdag}
+                              </span>
+                            </>
+                          )}
+                        </div>
                       </div>
-                      <p className="name-row-meaning">{item.meaning}</p>
-                      <div className="name-row-meta">
-                        <span>{GENDER_LABELS[item.gender]}</span>
-                        <span>·</span>
-                        <span>{item.vibe}</span>
-                        {item.variants && item.variants.length > 0 && (
-                          <>
-                            <span>·</span>
-                            <span>Alt: {item.variants.join(', ')}</span>
-                          </>
-                        )}
-                        {item.namnsdag && (
-                          <>
-                            <span>·</span>
-                            <span className="card-detail-item">
-                              <Calendar size={12} /> {item.namnsdag}
-                            </span>
-                          </>
-                        )}
-                      </div>
+                      <button
+                        type="button"
+                        className={`star-btn ${isFav ? 'star-btn--active' : ''}`}
+                        aria-label={isFav ? `Ta bort stjärna för ${item.name}` : `Stjärnmarkera ${item.name}`}
+                        onClick={() => onToggleFavorite(item.id)}
+                      >
+                        <Star size={18} fill={isFav ? 'currentColor' : 'none'} />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className={`star-btn ${isFav ? 'star-btn--active' : ''}`}
-                      aria-label={isFav ? `Ta bort stjärna för ${item.name}` : `Stjärnmarkera ${item.name}`}
-                      onClick={() => onToggleFavorite(item.id)}
-                    >
-                      <Star size={18} fill={isFav ? 'currentColor' : 'none'} />
-                    </button>
+                    <PopularityMeters item={item} compact />
                   </article>
                 );
               })}

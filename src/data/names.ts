@@ -419,6 +419,7 @@ export function customRecordToBabyName(record: CustomNameRecord): BabyName {
     meaning: record.meaning.trim() || 'Klangfullt och personligt namnval',
     vibe: record.vibe?.trim() || 'Tidlöst',
     ...(record.namnsdag?.trim() ? { namnsdag: record.namnsdag.trim() } : {}),
+    ...(record.recent2y ? { recent2y: record.recent2y } : {}),
     ...(record.recent10y ? { recent10y: record.recent10y } : {}),
     ...(record.last70y ? { last70y: record.last70y } : {}),
     addedBy: record.addedBy,

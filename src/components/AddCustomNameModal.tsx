@@ -8,7 +8,7 @@ import type {
   PopularityLevel,
 } from '../types';
 import { toNameSlug, VIBE_OPTIONS } from '../data/names';
-import { LAST_70Y_LABELS, RECENT_10Y_LABELS } from '../data/popularity';
+import { LAST_70Y_LABELS, RECENT_10Y_LABELS, RECENT_2Y_LABELS } from '../data/popularity';
 
 interface AddCustomNameModalProps {
   existingNames: BabyName[];
@@ -30,6 +30,7 @@ export const AddCustomNameModal: React.FC<AddCustomNameModalProps> = ({
   const [origin, setOrigin] = useState<NameOrigin | null>(null);
   const [meaning, setMeaning] = useState('');
   const [vibe, setVibe] = useState<string | null>(null);
+  const [recent2y, setRecent2y] = useState<PopularityLevel | null>(null);
   const [recent10y, setRecent10y] = useState<PopularityLevel | null>(null);
   const [last70y, setLast70y] = useState<PopularityLevel | null>(null);
   const [namnsdag, setNamnsdag] = useState('');
@@ -47,6 +48,7 @@ export const AddCustomNameModal: React.FC<AddCustomNameModalProps> = ({
     origin !== null &&
     cleanedMeaning.length >= 4 &&
     vibe !== null &&
+    recent2y !== null &&
     recent10y !== null &&
     last70y !== null;
 
@@ -72,8 +74,8 @@ export const AddCustomNameModal: React.FC<AddCustomNameModalProps> = ({
       setError('Välj en stil/känsla för namnet.');
       return;
     }
-    if (!recent10y || !last70y) {
-      setError('Fyll i båda vanlighetsmätarna (senaste 10 åren och senaste 70 åren).');
+    if (!recent2y || !recent10y || !last70y) {
+      setError('Fyll i alla tre vanlighetsmätare (2 år, 10 år och 70 år).');
       return;
     }
 
@@ -101,6 +103,7 @@ export const AddCustomNameModal: React.FC<AddCustomNameModalProps> = ({
           origin,
           meaning: cleanedMeaning,
           vibe,
+          recent2y,
           recent10y,
           last70y,
           ...(cleanedNamnsdag ? { namnsdag: cleanedNamnsdag } : {}),
@@ -240,6 +243,34 @@ export const AddCustomNameModal: React.FC<AddCustomNameModalProps> = ({
           <div className="field-group">
             <div className="popularity-picker-head">
               <span className="field-label" style={{ marginBottom: 0 }}>
+                Vanlighet — Senaste 2 åren *
+              </span>
+              <span className="popularity-picker-value">
+                {recent2y ? RECENT_2Y_LABELS[recent2y] : 'Välj 1–5'}
+              </span>
+            </div>
+            <div className="popularity-picker" role="group" aria-label="Vanlighet senaste 2 åren">
+              {LEVELS.map((step) => (
+                <button
+                  key={step}
+                  type="button"
+                  className={`popularity-picker-btn ${
+                    recent2y !== null && step <= recent2y ? 'popularity-picker-btn--recent' : ''
+                  } ${recent2y === step ? 'popularity-picker-btn--selected' : ''}`}
+                  aria-label={`${step} av 5 — ${RECENT_2Y_LABELS[step]}`}
+                  aria-pressed={recent2y === step}
+                  onClick={() => setRecent2y(step)}
+                >
+                  <span className="popularity-picker-bar" />
+                  <span className="popularity-picker-num">{step}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="field-group">
+            <div className="popularity-picker-head">
+              <span className="field-label" style={{ marginBottom: 0 }}>
                 Vanlighet — Senaste 10 åren *
               </span>
               <span className="popularity-picker-value">
@@ -252,7 +283,7 @@ export const AddCustomNameModal: React.FC<AddCustomNameModalProps> = ({
                   key={step}
                   type="button"
                   className={`popularity-picker-btn ${
-                    recent10y !== null && step <= recent10y ? 'popularity-picker-btn--recent' : ''
+                    recent10y !== null && step <= recent10y ? 'popularity-picker-btn--recent10y' : ''
                   } ${recent10y === step ? 'popularity-picker-btn--selected' : ''}`}
                   aria-label={`${step} av 5 — ${RECENT_10Y_LABELS[step]}`}
                   aria-pressed={recent10y === step}

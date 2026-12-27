@@ -11,11 +11,21 @@ import { toNameSlug } from './names';
 export type { PopularityLevel };
 
 export interface NamePopularity {
+  /** Hur vanligt namnet varit bland nyfödda i Sverige de senaste ~2 åren (2024–2026) */
+  recent2y: PopularityLevel;
   /** Hur vanligt namnet varit bland nyfödda i Sverige de senaste ~10 åren (SCB-trender 2016–2025) */
   recent10y: PopularityLevel;
   /** Hur vanligt namnet varit i Sverige totalt de senaste ~70 åren (ca 1955–2025) */
   last70y: PopularityLevel;
 }
+
+export const RECENT_2Y_LABELS: Record<PopularityLevel, string> = {
+  1: 'Sällsynt',
+  2: 'Ovanligt',
+  3: 'Lagom',
+  4: 'Vanligt',
+  5: 'Topplista',
+};
 
 export const RECENT_10Y_LABELS: Record<PopularityLevel, string> = {
   1: 'Sällsynt',
@@ -588,58 +598,273 @@ const POPULARITY_MAP: Record<string, [PopularityLevel, PopularityLevel]> = {
   juniper: [2, 1],
 };
 
+/**
+ * Svenska 2-årstrender (ca 2024–2026) där aktuell popularitet avviker från 10-årssnittet:
+ * stigande raketer ligger ett steg högre, medan 2010-talsklassiker som svalnat ligger något lägre.
+ */
+const RECENT_2Y_OVERRIDES: Record<string, PopularityLevel> = {
+  // Stigande eller fortsatt absolut topp senaste 2 åren (flickor)
+  alma: 5,
+  vera: 5,
+  astrid: 5,
+  alice: 5,
+  elsa: 5,
+  olivia: 5,
+  ellie: 5,
+  nova: 5,
+  saga: 5,
+  freja: 5,
+  selma: 5,
+  signe: 5,
+  juni: 5,
+  ines: 5,
+  inez: 5,
+  mila: 5,
+  lova: 5,
+  ester: 5,
+  sigrid: 5,
+  nora: 5,
+  hedda: 5,
+  majken: 5,
+  livia: 5,
+  lykke: 5,
+  edith: 5,
+  hilma: 5,
+  luna: 5,
+  bonnie: 4,
+  edda: 4,
+  malva: 4,
+  vega: 4,
+  sally: 4,
+  rut: 4,
+  maerta: 4,
+  svea: 4,
+  estelle: 4,
+  isla: 4,
+  lumi: 4,
+  flora: 4,
+  vilja: 4,
+  ottilia: 4,
+  // Något svalnade jämfört med 10-årssnittet (flickor)
+  ella: 4,
+  maja: 4,
+  ebba: 4,
+  wilma: 4,
+  alva: 4,
+  klara: 4,
+  molly: 4,
+  lilly: 4,
+  lily: 4,
+  stella: 4,
+  agnes: 4,
+  linnea: 3,
+  emma: 3,
+  julia: 3,
+  ida: 3,
+  filippa: 3,
+  matilda: 3,
+  emilia: 3,
+  moa: 3,
+  ellen: 3,
+  tuva: 3,
+  tindra: 3,
+  isabelle: 3,
+  isabella: 3,
+  alicia: 3,
+  frida: 2,
+  hanna: 2,
+  felicia: 2,
+  sara: 2,
+  lisa: 2,
+  elin: 2,
+  amanda: 2,
+  sofia: 3,
+  sofie: 2,
+  // Stigande eller fortsatt absolut topp senaste 2 åren (pojkar)
+  noah: 5,
+  hugo: 5,
+  liam: 5,
+  william: 5,
+  oliver: 5,
+  nils: 5,
+  otto: 5,
+  august: 5,
+  frans: 5,
+  malte: 5,
+  valter: 5,
+  tage: 5,
+  alfred: 5,
+  harry: 5,
+  henry: 5,
+  theo: 5,
+  matteo: 5,
+  loui: 5,
+  folke: 5,
+  ebbe: 5,
+  adam: 5,
+  ted: 5,
+  otis: 5,
+  levi: 5,
+  elton: 5,
+  enzo: 5,
+  luca: 5,
+  bo: 3,
+  ove: 2,
+  sture: 4,
+  algot: 4,
+  knut: 4,
+  holger: 4,
+  helmer: 4,
+  bror: 4,
+  uno: 4,
+  evert: 4,
+  goesta: 4,
+  aake: 3,
+  silas: 4,
+  atlas: 4,
+  ezra: 4,
+  // Något svalnade jämfört med 10-årssnittet (pojkar)
+  oskar: 4,
+  lucas: 4,
+  elias: 4,
+  alexander: 4,
+  axel: 4,
+  leo: 4,
+  vincent: 4,
+  ludvig: 4,
+  arvid: 4,
+  emil: 4,
+  leon: 4,
+  albin: 4,
+  isak: 4,
+  elliot: 4,
+  gabriel: 4,
+  sixten: 4,
+  viktor: 3,
+  filip: 3,
+  gustav: 3,
+  erik: 3,
+  anton: 3,
+  sebastian: 3,
+  david: 3,
+  simon: 3,
+  melvin: 3,
+  viggo: 3,
+  melker: 3,
+  linus: 2,
+  rasmus: 2,
+  jonathan: 3,
+  jakob: 3,
+  joel: 3,
+  // Könsneutrala trender senaste 2 åren
+  lo: 5,
+  vide: 5,
+  mio: 5,
+  lou: 5,
+  juno: 4,
+  billie: 4,
+  love: 4,
+  noa: 4,
+  rio: 4,
+  vinter: 3,
+  bjoerk: 3,
+  juniper: 3,
+};
+
 function isValidLevel(v: unknown): v is PopularityLevel {
   return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 5;
 }
 
+function clampLevel(n: number): PopularityLevel {
+  if (n <= 1) return 1;
+  if (n >= 5) return 5;
+  return Math.round(n) as PopularityLevel;
+}
+
+function deriveRecent2y(
+  item: BabyName,
+  slug: string,
+  recent10y: PopularityLevel,
+  last70y: PopularityLevel,
+): PopularityLevel {
+  const override = RECENT_2Y_OVERRIDES[item.id] ?? RECENT_2Y_OVERRIDES[slug];
+  if (override) return override;
+
+  // Moderna/korta namn utan tung 70-årshistorik har ofta stigit eller hållit sig starka senaste 2 åren
+  if ((item.vibe === 'Modernt' || item.vibe === 'Naturnära') && recent10y >= 2 && last70y <= 2) {
+    return recent10y;
+  }
+  // Äldre 1900-talsklassiker som var vanligare förr sjunker oftare ett halvsteg senaste 2 åren
+  if (last70y >= 4 && recent10y >= 2 && recent10y <= 3 && item.vibe !== 'Vintage') {
+    return clampLevel(recent10y - 1);
+  }
+  return recent10y;
+}
+
 /**
  * Returnerar kalibrerad vanlighetsgrad (1–5) i Sverige för:
+ * - Senaste 2 åren (2024–2026)
  * - Senaste 10 åren (nyfödda)
  * - Senaste 70 åren (totalt i Sverige)
  */
 export function getNamePopularity(item: BabyName): NamePopularity {
+  const slug = toNameSlug(item.name);
+
   if (isValidLevel(item.recent10y) && isValidLevel(item.last70y)) {
-    return { recent10y: item.recent10y, last70y: item.last70y };
+    const recent2y = isValidLevel(item.recent2y)
+      ? item.recent2y
+      : deriveRecent2y(item, slug, item.recent10y, item.last70y);
+    return { recent2y, recent10y: item.recent10y, last70y: item.last70y };
   }
 
-  const exact = POPULARITY_MAP[item.id] ?? POPULARITY_MAP[toNameSlug(item.name)];
+  let recent10y: PopularityLevel;
+  let last70y: PopularityLevel;
+
+  const exact = POPULARITY_MAP[item.id] ?? POPULARITY_MAP[slug];
   if (exact) {
-    return { recent10y: exact[0], last70y: exact[1] };
-  }
+    [recent10y, last70y] = exact;
+  } else {
+    // Fallback baserad på ursprung, stil och svensk namnsdag i almanackan
+    const hasNamnsdag = Boolean(item.namnsdag);
 
-  // Fallback baserad på ursprung, stil och svensk namnsdag i almanackan
-  const hasNamnsdag = Boolean(item.namnsdag);
-
-  if (item.vibe === 'Fornnordiskt') {
-    return hasNamnsdag ? { recent10y: 2, last70y: 2 } : { recent10y: 1, last70y: 1 };
-  }
-
-  if (item.origin === 'svenskt') {
-    if (item.vibe === 'Vintage') {
-      return hasNamnsdag ? { recent10y: 2, last70y: 3 } : { recent10y: 2, last70y: 2 };
+    if (item.vibe === 'Fornnordiskt') {
+      recent10y = hasNamnsdag ? 2 : 1;
+      last70y = hasNamnsdag ? 2 : 1;
+    } else if (item.origin === 'svenskt') {
+      if (item.vibe === 'Vintage') {
+        recent10y = 2;
+        last70y = hasNamnsdag ? 3 : 2;
+      } else if (item.vibe === 'Modernt') {
+        recent10y = 3;
+        last70y = 2;
+      } else if (item.vibe === 'Klassiskt' || item.vibe === 'Tidlöst') {
+        recent10y = 3;
+        last70y = hasNamnsdag ? 4 : 3;
+      } else if (item.vibe === 'Folkligt') {
+        recent10y = 2;
+        last70y = hasNamnsdag ? 4 : 3;
+      } else {
+        recent10y = hasNamnsdag ? 3 : 2;
+        last70y = hasNamnsdag ? 3 : 2;
+      }
+    } else if (item.origin === 'nordiskt') {
+      recent10y = 2;
+      last70y = hasNamnsdag ? 3 : 2;
+    } else if (item.vibe === 'Modernt') {
+      recent10y = 3;
+      last70y = 1;
+    } else if (item.vibe === 'Klassiskt' || item.vibe === 'Tidlöst') {
+      recent10y = hasNamnsdag ? 3 : 2;
+      last70y = hasNamnsdag ? 3 : 2;
+    } else {
+      recent10y = 2;
+      last70y = 1;
     }
-    if (item.vibe === 'Modernt') {
-      return { recent10y: 3, last70y: 2 };
-    }
-    if (item.vibe === 'Klassiskt' || item.vibe === 'Tidlöst') {
-      return hasNamnsdag ? { recent10y: 3, last70y: 4 } : { recent10y: 3, last70y: 3 };
-    }
-    if (item.vibe === 'Folkligt') {
-      return hasNamnsdag ? { recent10y: 2, last70y: 4 } : { recent10y: 2, last70y: 3 };
-    }
-    return hasNamnsdag ? { recent10y: 3, last70y: 3 } : { recent10y: 2, last70y: 2 };
   }
 
-  if (item.origin === 'nordiskt') {
-    return hasNamnsdag ? { recent10y: 2, last70y: 3 } : { recent10y: 2, last70y: 2 };
-  }
+  const recent2y = isValidLevel(item.recent2y)
+    ? item.recent2y
+    : deriveRecent2y(item, slug, recent10y, last70y);
 
-  // Engelskt / internationellt i Sverige
-  if (item.vibe === 'Modernt') {
-    return { recent10y: 3, last70y: 1 };
-  }
-  if (item.vibe === 'Klassiskt' || item.vibe === 'Tidlöst') {
-    return hasNamnsdag ? { recent10y: 3, last70y: 3 } : { recent10y: 2, last70y: 2 };
-  }
-  return { recent10y: 2, last70y: 1 };
+  return { recent2y, recent10y, last70y };
 }

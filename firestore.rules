@@ -55,10 +55,10 @@ service cloud.firestore {
 
     function isValidCustomNameDoc(data, nameId, uid) {
       return data.keys().hasAll([
-          'id', 'name', 'gender', 'origin', 'meaning', 'vibe', 'recent10y', 'last70y', 'addedBy', 'createdAt'
+          'id', 'name', 'gender', 'origin', 'meaning', 'vibe', 'recent2y', 'recent10y', 'last70y', 'addedBy', 'createdAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'name', 'gender', 'origin', 'meaning', 'vibe', 'recent10y', 'last70y', 'namnsdag', 'addedBy', 'createdAt'
+          'id', 'name', 'gender', 'origin', 'meaning', 'vibe', 'recent2y', 'recent10y', 'last70y', 'namnsdag', 'addedBy', 'createdAt'
         ]) &&
         data.id == nameId &&
         nameId is string &&
@@ -76,6 +76,9 @@ service cloud.firestore {
         data.vibe is string &&
         data.vibe.size() >= 2 &&
         data.vibe.size() <= 30 &&
+        data.recent2y is int &&
+        data.recent2y >= 1 &&
+        data.recent2y <= 5 &&
         data.recent10y is int &&
         data.recent10y >= 1 &&
         data.recent10y <= 5 &&

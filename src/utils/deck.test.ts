@@ -160,12 +160,14 @@ describe('Firebase config parsing & URL codec', () => {
   });
 });
 
-describe('Swedish popularity meters (10y & 70y)', () => {
-  it('returns valid 1..5 scores for built-in, custom, and legacy custom names', async () => {
+describe('Swedish popularity meters (2y, 10y & 70y)', () => {
+  it('returns valid 1..5 scores for built-in, custom, and legacy custom names across all 3 scales', async () => {
     const { getNamePopularity } = await import('../data/popularity');
 
     for (const entry of BABY_NAMES) {
       const pop = getNamePopularity(entry);
+      expect(pop.recent2y).toBeGreaterThanOrEqual(1);
+      expect(pop.recent2y).toBeLessThanOrEqual(5);
       expect(pop.recent10y).toBeGreaterThanOrEqual(1);
       expect(pop.recent10y).toBeLessThanOrEqual(5);
       expect(pop.last70y).toBeGreaterThanOrEqual(1);
@@ -173,14 +175,20 @@ describe('Swedish popularity meters (10y & 70y)', () => {
     }
 
     const alma = BABY_NAMES.find((n) => n.id === 'alma')!;
+    const bonnie = BABY_NAMES.find((n) => n.id === 'bonnie')!;
+    const linnea = BABY_NAMES.find((n) => n.id === 'linnea')!;
     const anders = BABY_NAMES.find((n) => n.id === 'anders')!;
     const freydis = BABY_NAMES.find((n) => n.id === 'freydis')!;
 
+    expect(getNamePopularity(alma).recent2y).toBe(5);
     expect(getNamePopularity(alma).recent10y).toBe(5);
-    expect(getNamePopularity(anders).recent10y).toBeLessThanOrEqual(2);
+    // Bonnie is rising in the last 2 years compared to its 10-year average
+    expect(getNamePopularity(bonnie).recent2y).toBeGreaterThan(getNamePopularity(bonnie).recent10y);
+    // Linnea cooled slightly in the last 2 years compared to its 10-year and 70-year levels
+    expect(getNamePopularity(linnea).recent2y).toBeLessThan(getNamePopularity(linnea).recent10y);
+    expect(getNamePopularity(anders).recent2y).toBe(1);
     expect(getNamePopularity(anders).last70y).toBe(5);
-    expect(getNamePopularity(freydis).recent10y).toBe(1);
-    expect(getNamePopularity(freydis).last70y).toBe(1);
+    expect(getNamePopularity(freydis)).toEqual({ recent2y: 1, recent10y: 1, last70y: 1 });
 
     const customWithScores = customRecordToBabyName({
       id: 'custom-elodie',
@@ -189,14 +197,19 @@ describe('Swedish popularity meters (10y & 70y)', () => {
       origin: 'engelskt',
       meaning: 'Fransk skönhet och blomster',
       vibe: 'Modernt',
+      recent2y: 4,
       recent10y: 3,
       last70y: 1,
       addedBy: 'u1',
       createdAt: Date.now(),
     });
-    expect(getNamePopularity(customWithScores)).toEqual({ recent10y: 3, last70y: 1 });
+    expect(getNamePopularity(customWithScores)).toEqual({
+      recent2y: 4,
+      recent10y: 3,
+      last70y: 1,
+    });
 
-    // Legacy custom record saved before this update still gets natural fallback metadata & meters
+    // Legacy custom record saved before this update still gets natural fallback metadata & all 3 meters
     const legacyCustom = customRecordToBabyName({
       id: 'custom-elodie',
       name: 'Elodie',
@@ -209,6 +222,7 @@ describe('Swedish popularity meters (10y & 70y)', () => {
     expect(legacyCustom.vibe).not.toContain('Eget');
     expect(legacyCustom.meaning).not.toContain('Eget');
     const legacyPop = getNamePopularity(legacyCustom);
+    expect(legacyPop.recent2y).toBeGreaterThanOrEqual(1);
     expect(legacyPop.recent10y).toBeGreaterThanOrEqual(1);
     expect(legacyPop.last70y).toBeGreaterThanOrEqual(1);
   });

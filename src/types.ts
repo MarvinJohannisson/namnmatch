@@ -12,6 +12,7 @@ export interface BabyName {
   vibe: string;
   namnsdag?: string;
   variants?: string[];
+  recent2y?: PopularityLevel;
   recent10y?: PopularityLevel;
   last70y?: PopularityLevel;
   addedBy?: string;
@@ -23,6 +24,7 @@ export interface CustomNameInput {
   origin: NameOrigin;
   meaning: string;
   vibe: string;
+  recent2y: PopularityLevel;
   recent10y: PopularityLevel;
   last70y: PopularityLevel;
   namnsdag?: string;
@@ -35,6 +37,7 @@ export interface CustomNameRecord {
   origin?: NameOrigin;
   meaning: string;
   vibe?: string;
+  recent2y?: PopularityLevel;
   recent10y?: PopularityLevel;
   last70y?: PopularityLevel;
   namnsdag?: string;

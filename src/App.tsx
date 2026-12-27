@@ -724,6 +724,7 @@ export const App: React.FC = () => {
       origin: input.origin,
       meaning: input.meaning.trim().slice(0, 120),
       vibe: input.vibe.trim().slice(0, 30),
+      recent2y: input.recent2y,
       recent10y: input.recent10y,
       last70y: input.last70y,
       ...(cleanNamnsdag ? { namnsdag: cleanNamnsdag } : {}),

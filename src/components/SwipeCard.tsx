@@ -2,12 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Calendar, Sparkles } from 'lucide-react';
 import type { BabyName, SwipeDecision } from '../types';
 import { GENDER_LABELS, ORIGIN_LABELS } from '../data/names';
-import {
-  getNamePopularity,
-  LAST_70Y_LABELS,
-  RECENT_10Y_LABELS,
-  type PopularityLevel,
-} from '../data/popularity';
+import { PopularityMeters } from './PopularityMeters';
 
 interface SwipeCardProps {
   currentName: BabyName;
@@ -20,59 +15,6 @@ interface SwipeCardProps {
 const SWIPE_THRESHOLD = 95;
 const FLICK_VELOCITY_THRESHOLD = 0.45; // px per ms
 const FLICK_MIN_DISTANCE = 34;
-
-const SEGMENTS: PopularityLevel[] = [1, 2, 3, 4, 5];
-
-const PopularityMeters: React.FC<{ item: BabyName }> = ({ item }) => {
-  const popularity = getNamePopularity(item);
-  if (!popularity) return null;
-
-  return (
-    <div className="popularity-strip" aria-label="Vanlighet i Sverige">
-      <div className="popularity-meter">
-        <div className="popularity-head">
-          <span className="popularity-label">Senaste 10 åren</span>
-          <span className="popularity-value">{RECENT_10Y_LABELS[popularity.recent10y]}</span>
-        </div>
-        <div
-          className="popularity-bars"
-          role="img"
-          aria-label={`Senaste 10 åren: ${RECENT_10Y_LABELS[popularity.recent10y]} (${popularity.recent10y} av 5)`}
-        >
-          {SEGMENTS.map((step) => (
-            <span
-              key={step}
-              className={`popularity-seg ${
-                step <= popularity.recent10y ? 'popularity-seg--recent' : ''
-              }`}
-            />
-          ))}
-        </div>
-      </div>
-
-      <div className="popularity-meter">
-        <div className="popularity-head">
-          <span className="popularity-label">Senaste 70 åren</span>
-          <span className="popularity-value">{LAST_70Y_LABELS[popularity.last70y]}</span>
-        </div>
-        <div
-          className="popularity-bars"
-          role="img"
-          aria-label={`Senaste 70 åren: ${LAST_70Y_LABELS[popularity.last70y]} (${popularity.last70y} av 5)`}
-        >
-          {SEGMENTS.map((step) => (
-            <span
-              key={step}
-              className={`popularity-seg ${
-                step <= popularity.last70y ? 'popularity-seg--historic' : ''
-              }`}
-            />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-};
 
 export const SwipeCard: React.FC<SwipeCardProps> = ({
   currentName,
