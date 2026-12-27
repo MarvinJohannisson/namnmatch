@@ -14,8 +14,8 @@ import {
 import type { CustomNameRecord, SwipeDecision } from '../types';
 
 describe('BABY_NAMES catalog integrity', () => {
-  it('contains over 220 unique baby names with zero duplicate IDs, names, or colliding variants', () => {
-    expect(BABY_NAMES.length).toBeGreaterThan(220);
+  it('contains over 900 unique baby names with zero duplicates, colliding variants, or empty meanings', () => {
+    expect(BABY_NAMES.length).toBeGreaterThanOrEqual(900);
 
     const ids = new Set(BABY_NAMES.map((n) => n.id));
     const names = new Set(BABY_NAMES.map((n) => n.name.toLowerCase()));
@@ -23,8 +23,11 @@ describe('BABY_NAMES catalog integrity', () => {
     expect(ids.size).toBe(BABY_NAMES.length);
     expect(names.size).toBe(BABY_NAMES.length);
 
-    // Ensure spelling variants do not duplicate any primary card name
     for (const entry of BABY_NAMES) {
+      expect(entry.name.trim().length).toBeGreaterThanOrEqual(2);
+      expect(entry.meaning.trim().length).toBeGreaterThanOrEqual(4);
+      expect(entry.meaning.toLowerCase()).not.toContain('placeholder');
+      expect(entry.meaning.toLowerCase()).not.toContain('skip');
       for (const variant of entry.variants ?? []) {
         expect(names.has(variant.toLowerCase())).toBe(false);
       }

@@ -1,16 +1,6 @@
 import type { BabyName, CustomNameRecord, NameGender, NameOrigin } from '../types';
-
-type BuiltInOrigin = Exclude<NameOrigin, 'eget'>;
-
-type RawNameTuple = [
-  name: string,
-  gender: NameGender,
-  origin: BuiltInOrigin,
-  meaning: string,
-  vibe: string,
-  namnsdag?: string,
-  variants?: string[],
-];
+import { EXTRA_SWEDISH_NAMES, type RawNameTuple } from './extraSwedishNames';
+import { EXTRA_NORSE_AND_INTL_NAMES } from './extraNorseAndIntlNames';
 
 export function toNameSlug(name: string): string {
   return name
@@ -360,11 +350,17 @@ const RAW_NAMES: RawNameTuple[] = [
   ['Björk', 'unisex', 'nordiskt', 'Nordiskt björkträd, ljust och friskt', 'Naturnära'],
 ];
 
-// Deduplicate strictly by both normalized slug ID and display name so no name can ever appear twice
+// Deduplicate strictly by normalized slug ID, primary display name, and existing spelling variants
 const seenIds = new Set<string>();
 const seenNames = new Set<string>();
 
-export const BABY_NAMES: BabyName[] = RAW_NAMES.reduce<BabyName[]>((acc, item) => {
+const ALL_RAW_NAMES: RawNameTuple[] = [
+  ...RAW_NAMES,
+  ...EXTRA_SWEDISH_NAMES,
+  ...EXTRA_NORSE_AND_INTL_NAMES,
+];
+
+export const BABY_NAMES: BabyName[] = ALL_RAW_NAMES.reduce<BabyName[]>((acc, item) => {
   const [name, gender, origin, meaning, vibe, namnsdag, variants] = item;
   const id = toNameSlug(name);
   const normalizedName = name.trim().toLowerCase();
@@ -373,6 +369,10 @@ export const BABY_NAMES: BabyName[] = RAW_NAMES.reduce<BabyName[]>((acc, item) =
   }
   seenIds.add(id);
   seenNames.add(normalizedName);
+  const cleanVariants = (variants ?? []).filter((v) => !seenNames.has(v.trim().toLowerCase()));
+  for (const v of cleanVariants) {
+    seenNames.add(v.trim().toLowerCase());
+  }
   acc.push({
     id,
     name,
@@ -381,7 +381,7 @@ export const BABY_NAMES: BabyName[] = RAW_NAMES.reduce<BabyName[]>((acc, item) =
     meaning,
     vibe,
     ...(namnsdag ? { namnsdag } : {}),
-    ...(variants && variants.length > 0 ? { variants } : {}),
+    ...(cleanVariants.length > 0 ? { variants: cleanVariants } : {}),
   });
   return acc;
 }, []);

@@ -31,13 +31,13 @@ service cloud.firestore {
         member.updatedAt is int &&
         member.updatedAt > 0 &&
         member.swipes is map &&
-        member.swipes.size() <= 1000 &&
+        member.swipes.size() <= 2000 &&
         member.swipes.values().hasOnly(['like', 'pass']);
     }
 
     function isValidFavoritesMap(favorites) {
       return favorites is map &&
-        favorites.size() <= 500 &&
+        favorites.size() <= 1000 &&
         favorites.values().hasOnly([true]);
     }
 
