@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Heart, Plus, X } from 'lucide-react';
 import type { BabyName, GenderFilter } from '../types';
 import { GENDER_LABELS, ORIGIN_LABELS } from '../data/names';
+import { PopularityMeters } from './PopularityMeters';
 
 interface LikedViewProps {
   likedNames: BabyName[];
@@ -99,43 +100,46 @@ export const LikedView: React.FC<LikedViewProps> = ({
                 return (
                   <article
                     key={item.id}
-                    className={`name-row ${isMatch ? 'name-row--match' : ''}`}
+                    className={`name-row name-row--with-meters ${isMatch ? 'name-row--match' : ''}`}
                   >
-                    <div className="name-row-info">
-                      <div className="name-row-top">
-                        <span className="name-row-title">
-                          {item.name}
-                          {cleanSurname && (
-                            <span className="name-row-surname"> {cleanSurname}</span>
+                    <div className="name-row-match-top">
+                      <div className="name-row-info">
+                        <div className="name-row-top">
+                          <span className="name-row-title">
+                            {item.name}
+                            {cleanSurname && (
+                              <span className="name-row-surname"> {cleanSurname}</span>
+                            )}
+                          </span>
+                          <span className={`origin-badge origin-badge--${item.origin}`}>
+                            {ORIGIN_LABELS[item.origin]}
+                          </span>
+                          {isMatch && <span className="partner-badge">Match!</span>}
+                        </div>
+                        <p className="name-row-meaning">{item.meaning}</p>
+                        <div className="name-row-meta">
+                          <span>{GENDER_LABELS[item.gender]}</span>
+                          <span>·</span>
+                          <span>{item.vibe}</span>
+                          {item.variants && item.variants.length > 0 && (
+                            <>
+                              <span>·</span>
+                              <span>Alt: {item.variants.join(', ')}</span>
+                            </>
                           )}
-                        </span>
-                        <span className={`origin-badge origin-badge--${item.origin}`}>
-                          {ORIGIN_LABELS[item.origin]}
-                        </span>
-                        {isMatch && <span className="partner-badge">Match!</span>}
+                        </div>
                       </div>
-                      <p className="name-row-meaning">{item.meaning}</p>
-                      <div className="name-row-meta">
-                        <span>{GENDER_LABELS[item.gender]}</span>
-                        <span>·</span>
-                        <span>{item.vibe}</span>
-                        {item.variants && item.variants.length > 0 && (
-                          <>
-                            <span>·</span>
-                            <span>Alt: {item.variants.join(', ')}</span>
-                          </>
-                        )}
-                      </div>
+                      <button
+                        type="button"
+                        className="unlike-btn"
+                        aria-label={`Ta bort ${item.name} från gillade`}
+                        title="Ta bort från gillade"
+                        onClick={() => onUnlike(item)}
+                      >
+                        <X size={16} />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className="unlike-btn"
-                      aria-label={`Ta bort ${item.name} från gillade`}
-                      title="Ta bort från gillade"
-                      onClick={() => onUnlike(item)}
-                    >
-                      <X size={16} />
-                    </button>
+                    <PopularityMeters item={item} compact />
                   </article>
                 );
               })}
