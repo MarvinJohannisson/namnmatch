@@ -107,6 +107,33 @@ export function buildUnseenDeck(
 }
 
 /**
+ * Returns names that the partner liked (`partnerSwipes[id] === 'like'`)
+ * which the current user has NOT liked yet (`mySwipes[id] !== 'like'`)
+ * and has not already reviewed in the current Second Chance pass.
+ */
+export function buildSecondChanceDeck(
+  orderedNames: BabyName[],
+  mySwipes: Record<string, SwipeDecision>,
+  partnerSwipes: Record<string, SwipeDecision>,
+  reviewedIds: Record<string, boolean>,
+  genderFilter: GenderFilter,
+  originFilter: OriginFilter,
+): BabyName[] {
+  const deck: BabyName[] = [];
+
+  for (const item of orderedNames) {
+    if (partnerSwipes[item.id] !== 'like') continue;
+    if (mySwipes[item.id] === 'like') continue;
+    if (reviewedIds[item.id]) continue;
+    if (genderFilter !== 'alla' && item.gender !== genderFilter) continue;
+    if (originFilter !== 'alla' && item.origin !== originFilter) continue;
+    deck.push(item);
+  }
+
+  return deck;
+}
+
+/**
  * Returns all names that BOTH partners liked.
  */
 export function computeMatches(

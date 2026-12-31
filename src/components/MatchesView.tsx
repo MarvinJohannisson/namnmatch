@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, Heart, Star, Users } from 'lucide-react';
+import { Calendar, Heart, Sparkles, Star, Users } from 'lucide-react';
 import type { BabyName, GenderFilter } from '../types';
 import { GENDER_LABELS, ORIGIN_LABELS } from '../data/names';
 import { PopularityMeters } from './PopularityMeters';
@@ -10,8 +10,11 @@ interface MatchesViewProps {
   surname?: string;
   partnerName?: string;
   isConnectedToRoom: boolean;
+  partnerUnmatchedLikesCount: number;
+  secondChanceRemainingCount: number;
   onToggleFavorite: (nameId: string) => void;
   onOpenCoupleTab: () => void;
+  onStartSecondChance: () => void;
 }
 
 export const MatchesView: React.FC<MatchesViewProps> = ({
@@ -20,11 +23,16 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
   surname,
   partnerName,
   isConnectedToRoom,
+  partnerUnmatchedLikesCount,
+  secondChanceRemainingCount,
   onToggleFavorite,
   onOpenCoupleTab,
+  onStartSecondChance,
 }) => {
   const [genderFilter, setGenderFilter] = useState<GenderFilter>('alla');
   const cleanSurname = surname?.trim() || '';
+  const partnerLabel = partnerName || 'din sambo';
+  const partnerPossessive = /[sxzSXZ]$/.test(partnerLabel) ? partnerLabel : `${partnerLabel}s`;
 
   const sortedMatches = useMemo(() => {
     const filtered =
@@ -39,13 +47,40 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
     });
   }, [matches, favorites, genderFilter]);
 
+  const secondChanceCard =
+    isConnectedToRoom && partnerUnmatchedLikesCount > 0 ? (
+      <div className="second-chance-card">
+        <div className="second-chance-card-copy">
+          <div className="second-chance-eyebrow">
+            <Sparkles size={13} />
+            Andra chansen
+          </div>
+          <p className="second-chance-text">
+            Vill ni hitta fler matchningar? Swipa igen på bara de{' '}
+            <strong>{partnerUnmatchedLikesCount} namn</strong> som {partnerLabel} swipade ja på.
+          </p>
+        </div>
+        <button
+          id="matches-second-chance-btn"
+          type="button"
+          className="btn btn--heart btn--sm btn--full"
+          onClick={onStartSecondChance}
+        >
+          <Sparkles size={15} />
+          {secondChanceRemainingCount > 0 && secondChanceRemainingCount < partnerUnmatchedLikesCount
+            ? `Fortsätt Andra chansen (${secondChanceRemainingCount} kvar)`
+            : `Swipa på ${partnerPossessive} gillade (${partnerUnmatchedLikesCount})`}
+        </button>
+      </div>
+    ) : null;
+
   return (
     <section aria-label="Era matchningar">
       <div className="view-header">
         <h2 className="view-title">Era matchningar</h2>
         <p className="view-subtitle">
           {isConnectedToRoom
-            ? `Namn som både du och ${partnerName || 'din sambo'} har gillat.`
+            ? `Namn som både du och ${partnerLabel} har gillat.`
             : 'Koppla ihop era telefoner i ett parrum så dyker era gemensamma namn upp här i realtid.'}
         </p>
       </div>
@@ -69,17 +104,21 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
           </button>
         </div>
       ) : matches.length === 0 ? (
-        <div className="empty-card">
-          <div className="empty-icon" style={{ background: 'var(--accent-heart-soft)', color: 'var(--accent-heart)' }}>
-            <Heart size={26} />
+        <>
+          {secondChanceCard}
+          <div className="empty-card">
+            <div className="empty-icon" style={{ background: 'var(--accent-heart-soft)', color: 'var(--accent-heart)' }}>
+              <Heart size={26} />
+            </div>
+            <h2>Inga matchningar än</h2>
+            <p>
+              Fortsätt swipa på varsin telefon! Så fort ni båda gillar samma namn plingar det till här.
+            </p>
           </div>
-          <h2>Inga matchningar än</h2>
-          <p>
-            Fortsätt swipa på varsin telefon! Så fort ni båda gillar samma namn plingar det till här.
-          </p>
-        </div>
+        </>
       ) : (
         <>
+          {secondChanceCard}
           <div className="filter-row" style={{ marginBottom: 14 }}>
             {(
               [

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BABY_NAMES, buildCustomNameId, customRecordToBabyName } from '../data/names';
 import {
+  buildSecondChanceDeck,
   buildUnseenDeck,
   computeMatches,
   mergeCustomNamesIntoDeck,
@@ -125,6 +126,45 @@ describe('Deck, custom names & strict no-repeat guarantee', () => {
 
     const matches = computeMatches(BABY_NAMES, mySwipes, partnerSwipes);
     expect(matches.map((m) => m.id).sort()).toEqual(['astrid', 'liam']);
+  });
+
+  it('builds a Second Chance deck containing only partner-liked names not yet liked or reviewed', () => {
+    const mySwipes: Record<string, SwipeDecision> = {
+      astrid: 'like', // already matched — must be excluded
+      hugo: 'pass',   // partner liked, I passed — must be included
+      freja: 'pass',  // partner also passed — must be excluded
+    };
+    const partnerSwipes: Record<string, SwipeDecision> = {
+      astrid: 'like',
+      hugo: 'like',
+      freja: 'pass',
+      liam: 'like',   // partner liked, I haven't swiped yet — included
+    };
+
+    const initial = buildSecondChanceDeck(BABY_NAMES, mySwipes, partnerSwipes, {}, 'alla', 'alla');
+    expect(initial.map((n) => n.id).sort()).toEqual(['hugo', 'liam']);
+
+    // Respects gender & origin filters
+    const onlySwedishBoys = buildSecondChanceDeck(
+      BABY_NAMES,
+      mySwipes,
+      partnerSwipes,
+      {},
+      'pojke',
+      'svenskt',
+    );
+    expect(onlySwedishBoys.map((n) => n.id)).toEqual(['hugo']);
+
+    // Once reviewed (passed again) in Second Chance mode, it disappears from this pass
+    const afterReview = buildSecondChanceDeck(
+      BABY_NAMES,
+      mySwipes,
+      partnerSwipes,
+      { hugo: true },
+      'alla',
+      'alla',
+    );
+    expect(afterReview.map((n) => n.id)).toEqual(['liam']);
   });
 
   it('normalizes room codes consistently', () => {

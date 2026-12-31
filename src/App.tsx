@@ -52,6 +52,7 @@ import type {
   SyncStatus,
 } from './types';
 import {
+  buildSecondChanceDeck,
   buildUnseenDeck,
   computeMatches,
   hashString,
@@ -68,6 +69,7 @@ import { LikedView } from './components/LikedView';
 import { CoupleView } from './components/CoupleView';
 
 type TabKey = 'swipe' | 'matches' | 'liked' | 'couple';
+type SwipeMode = 'normal' | 'second_chance';
 
 const SWIPES_STORAGE_KEY = 'namnmatch_swipes_v1';
 const ROOM_STORAGE_KEY = 'namnmatch_room_code_v1';
@@ -77,6 +79,7 @@ const CUSTOM_NAMES_STORAGE_KEY = 'namnmatch_custom_names_v1';
 const CUSTOM_SLOTS_STORAGE_KEY = 'namnmatch_custom_slots_v1';
 const SEED_STORAGE_KEY = 'namnmatch_deck_seed_v1';
 const SEEN_MATCHES_KEY = 'namnmatch_seen_matches_v1';
+const SECOND_CHANCE_REVIEWED_KEY = 'namnmatch_second_chance_v1';
 
 function loadJsonStorage<T>(key: string, fallback: T): T {
   try {
@@ -102,6 +105,7 @@ function getOrCreateDeckSeed(): string {
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>('swipe');
+  const [swipeMode, setSwipeMode] = useState<SwipeMode>('normal');
   const [genderFilter, setGenderFilter] = useState<GenderFilter>('alla');
   const [originFilter, setOriginFilter] = useState<OriginFilter>('alla');
   const [showOriginFilter, setShowOriginFilter] = useState(false);
@@ -115,9 +119,12 @@ export const App: React.FC = () => {
   const [optimisticSwipes, setOptimisticSwipes] = useState<
     Record<string, SwipeDecision | null>
   >({});
-  const [lastSwipe, setLastSwipe] = useState<{ nameId: string; decision: SwipeDecision } | null>(
-    null,
-  );
+  const [lastSwipe, setLastSwipe] = useState<{
+    nameId: string;
+    decision: SwipeDecision;
+    previousDecision?: SwipeDecision;
+    wasSecondChance: boolean;
+  } | null>(null);
   const [programmaticSwipe, setProgrammaticSwipe] = useState<SwipeDecision | null>(null);
 
   const [localSurname, setLocalSurname] = useState<string>(() => {
@@ -142,6 +149,18 @@ export const App: React.FC = () => {
       return localStorage.getItem(ROOM_STORAGE_KEY);
     } catch {
       return null;
+    }
+  });
+  const [secondChanceReviewed, setSecondChanceReviewed] = useState<Record<string, boolean>>(() => {
+    try {
+      const savedRoom = localStorage.getItem(ROOM_STORAGE_KEY);
+      if (!savedRoom) return {};
+      return loadJsonStorage<Record<string, boolean>>(
+        `${SECOND_CHANCE_REVIEWED_KEY}_${savedRoom}`,
+        {},
+      );
+    } catch {
+      return {};
     }
   });
   const [displayName, setDisplayName] = useState<string>(() => {
@@ -180,10 +199,22 @@ export const App: React.FC = () => {
     toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 2600);
   }, []);
 
-  // Bug #2 fix: cancel any pending programmatic swipe if filters or tab change mid-animation
+  // Sync Second Chance reviewed state when switching rooms
+  useEffect(() => {
+    if (!roomCode) {
+      setSwipeMode('normal');
+      setSecondChanceReviewed({});
+      return;
+    }
+    setSecondChanceReviewed(
+      loadJsonStorage<Record<string, boolean>>(`${SECOND_CHANCE_REVIEWED_KEY}_${roomCode}`, {}),
+    );
+  }, [roomCode]);
+
+  // Bug #2 fix: cancel any pending programmatic swipe if filters, tab, or mode change mid-animation
   useEffect(() => {
     setProgrammaticSwipe(null);
-  }, [genderFilter, originFilter, activeTab]);
+  }, [genderFilter, originFilter, activeTab, swipeMode]);
 
   // Parse incoming invite URL parameters (?room=SOL-482&cfg=...) once on load
   useEffect(() => {
@@ -417,6 +448,80 @@ export const App: React.FC = () => {
     [orderedNames, mySwipes, genderFilter, originFilter],
   );
 
+  const secondChanceDeck = useMemo(
+    () =>
+      buildSecondChanceDeck(
+        orderedNames,
+        mySwipes,
+        partnerSwipes,
+        secondChanceReviewed,
+        genderFilter,
+        originFilter,
+      ),
+    [orderedNames, mySwipes, partnerSwipes, secondChanceReviewed, genderFilter, originFilter],
+  );
+
+  const partnerUnmatchedLikesCount = useMemo(
+    () =>
+      allNames.filter(
+        (item) => partnerSwipes[item.id] === 'like' && mySwipes[item.id] !== 'like',
+      ).length,
+    [allNames, partnerSwipes, mySwipes],
+  );
+
+  const secondChanceRemainingCount = useMemo(
+    () =>
+      buildSecondChanceDeck(
+        orderedNames,
+        mySwipes,
+        partnerSwipes,
+        secondChanceReviewed,
+        'alla',
+        'alla',
+      ).length,
+    [orderedNames, mySwipes, partnerSwipes, secondChanceReviewed],
+  );
+
+  const isSecondChance = swipeMode === 'second_chance' && Boolean(roomCode && partnerMember);
+  const activeDeck = isSecondChance ? secondChanceDeck : unseenDeck;
+
+  const persistSecondChanceReviewed = useCallback(
+    (updater: (prev: Record<string, boolean>) => Record<string, boolean>) => {
+      setSecondChanceReviewed((prev) => {
+        const next = updater(prev);
+        if (roomCode) {
+          try {
+            localStorage.setItem(
+              `${SECOND_CHANCE_REVIEWED_KEY}_${roomCode}`,
+              JSON.stringify(next),
+            );
+          } catch {
+            // Ignore storage quota errors
+          }
+        }
+        return next;
+      });
+    },
+    [roomCode],
+  );
+
+  const handleStartSecondChance = useCallback(() => {
+    if (secondChanceRemainingCount === 0 && partnerUnmatchedLikesCount > 0) {
+      persistSecondChanceReviewed(() => ({}));
+    }
+    setGenderFilter('alla');
+    setOriginFilter('alla');
+    setSwipeMode('second_chance');
+    setActiveTab('swipe');
+  }, [secondChanceRemainingCount, partnerUnmatchedLikesCount, persistSecondChanceReviewed]);
+
+  const handleRestartSecondChance = useCallback(() => {
+    persistSecondChanceReviewed(() => ({}));
+    setGenderFilter('alla');
+    setOriginFilter('alla');
+    showToast('Började om Andra chansen');
+  }, [persistSecondChanceReviewed, showToast]);
+
   const matches = useMemo(
     () => computeMatches(allNames, mySwipes, partnerSwipes),
     [allNames, mySwipes, partnerSwipes],
@@ -452,8 +557,23 @@ export const App: React.FC = () => {
 
   const handleSwipeComplete = useCallback(
     (name: BabyName, decision: SwipeDecision) => {
+      const previousDecision = mySwipes[name.id];
       setProgrammaticSwipe(null);
-      setLastSwipe({ nameId: name.id, decision });
+      setLastSwipe({
+        nameId: name.id,
+        decision,
+        previousDecision,
+        wasSecondChance: isSecondChance,
+      });
+
+      if (isSecondChance) {
+        persistSecondChanceReviewed((prev) => ({ ...prev, [name.id]: true }));
+      }
+
+      // Skip redundant Firestore write if already recorded with the same decision (e.g. pass -> pass in Second Chance)
+      if (previousDecision === decision) {
+        return;
+      }
 
       setLocalSwipes((prev) => ({ ...prev, [name.id]: decision }));
       setOptimisticSwipes((prev) => ({ ...prev, [name.id]: decision }));
@@ -469,21 +589,22 @@ export const App: React.FC = () => {
         });
       }
     },
-    [firebaseConfig, roomCode],
+    [firebaseConfig, roomCode, mySwipes, isSecondChance, persistSecondChanceReviewed],
   );
 
   // Bug #3 fix: optimistic undo updates UI immediately even before Firestore round-trip completes
   const handleUndoLast = useCallback(() => {
     if (!lastSwipe) return;
-    const { nameId } = lastSwipe;
+    const { nameId, decision, previousDecision, wasSecondChance } = lastSwipe;
     setLastSwipe(null);
 
-    setLocalSwipes((prev) => {
-      const next = { ...prev };
-      delete next[nameId];
-      return next;
-    });
-    setOptimisticSwipes((prev) => ({ ...prev, [nameId]: null }));
+    if (wasSecondChance) {
+      persistSecondChanceReviewed((prev) => {
+        const next = { ...prev };
+        delete next[nameId];
+        return next;
+      });
+    }
 
     // Allow re-celebrating if this name had just matched
     if (roomCode) {
@@ -496,22 +617,46 @@ export const App: React.FC = () => {
       }
     }
 
-    if (firebaseConfig && roomCode) {
-      removeRoomSwipe(firebaseConfig, roomCode, nameId).catch((err) => {
-        setOptimisticSwipes((prev) => {
-          const next = { ...prev };
-          delete next[nameId];
-          return next;
-        });
-        setSyncError(formatFirebaseError(err));
+    if (previousDecision !== undefined) {
+      if (previousDecision !== decision) {
+        setLocalSwipes((prev) => ({ ...prev, [nameId]: previousDecision }));
+        setOptimisticSwipes((prev) => ({ ...prev, [nameId]: previousDecision }));
+        if (firebaseConfig && roomCode) {
+          recordRoomSwipe(firebaseConfig, roomCode, nameId, previousDecision).catch((err) => {
+            setOptimisticSwipes((prev) => {
+              const next = { ...prev };
+              delete next[nameId];
+              return next;
+            });
+            setSyncError(formatFirebaseError(err));
+          });
+        }
+      }
+    } else {
+      setLocalSwipes((prev) => {
+        const next = { ...prev };
+        delete next[nameId];
+        return next;
       });
+      setOptimisticSwipes((prev) => ({ ...prev, [nameId]: null }));
+
+      if (firebaseConfig && roomCode) {
+        removeRoomSwipe(firebaseConfig, roomCode, nameId).catch((err) => {
+          setOptimisticSwipes((prev) => {
+            const next = { ...prev };
+            delete next[nameId];
+            return next;
+          });
+          setSyncError(formatFirebaseError(err));
+        });
+      }
     }
 
     const undoneName = nameById[nameId]?.name;
     if (undoneName) {
       showToast(`Ångrade ${undoneName}`);
     }
-  }, [lastSwipe, firebaseConfig, roomCode, nameById, showToast]);
+  }, [lastSwipe, firebaseConfig, roomCode, nameById, showToast, persistSecondChanceReviewed]);
 
   const handleUnlikeName = useCallback(
     (item: BabyName) => {
@@ -541,7 +686,7 @@ export const App: React.FC = () => {
       showSetupModal ||
       showAddCustomModal ||
       activeCelebration ||
-      unseenDeck.length === 0
+      activeDeck.length === 0
     ) {
       return;
     }
@@ -556,7 +701,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, showSetupModal, showAddCustomModal, activeCelebration, unseenDeck.length]);
+  }, [activeTab, showSetupModal, showAddCustomModal, activeCelebration, activeDeck.length]);
 
   const handleSaveFirebaseConfig = (config: FirebaseWebConfig) => {
     saveLocalFirebaseConfig(config);
@@ -767,9 +912,12 @@ export const App: React.FC = () => {
     setLocalSwipes({});
     setLastSwipe(null);
     setMatchQueue([]);
+    setSwipeMode('normal');
+    setSecondChanceReviewed({});
     localStorage.removeItem(SWIPES_STORAGE_KEY);
     if (roomCode) {
       localStorage.removeItem(`${SEEN_MATCHES_KEY}_${roomCode}`);
+      localStorage.removeItem(`${SECOND_CHANCE_REVIEWED_KEY}_${roomCode}`);
     }
 
     if (firebaseConfig && roomCode) {
@@ -787,8 +935,10 @@ export const App: React.FC = () => {
   };
 
   const totalSeenCount = Object.keys(mySwipes).length;
-  const currentCard = unseenDeck[0];
-  const nextCard = unseenDeck[1];
+  const currentCard = activeDeck[0];
+  const nextCard = activeDeck[1];
+  const partnerLabel = partnerMember?.displayName || 'din sambo';
+  const partnerPossessive = /[sxzSXZ]$/.test(partnerLabel) ? partnerLabel : `${partnerLabel}s`;
 
   return (
     <div className="app-shell">
@@ -843,6 +993,24 @@ export const App: React.FC = () => {
         {activeTab === 'swipe' && (
           <>
             <div className="filter-bar">
+              {isSecondChance && (
+                <div className="second-chance-banner" role="status">
+                  <span className="second-chance-banner-text">
+                    <Sparkles size={14} />
+                    Andra chansen · {partnerPossessive} gillade
+                  </span>
+                  <button
+                    id="exit-second-chance-btn"
+                    type="button"
+                    className="second-chance-exit-btn"
+                    onClick={() => setSwipeMode('normal')}
+                  >
+                    <X size={13} />
+                    Tillbaka
+                  </button>
+                </div>
+              )}
+
               <div className="filter-toolbar">
                 <div className="filter-row" role="group" aria-label="Filtrera på kön">
                   {(
@@ -904,10 +1072,31 @@ export const App: React.FC = () => {
               )}
 
               <div className="deck-meta-row">
-                <span>{unseenDeck.length} kvar i filtret</span>
-                <span>
-                  {totalSeenCount} av {allNames.length} sedda
-                </span>
+                {isSecondChance ? (
+                  <>
+                    <span>{secondChanceDeck.length} kvar av {partnerPossessive} gillade</span>
+                    <span>{matches.length} matchningar</span>
+                  </>
+                ) : (
+                  <>
+                    <span>{unseenDeck.length} kvar i filtret</span>
+                    {partnerMember && partnerUnmatchedLikesCount > 0 ? (
+                      <button
+                        id="swipe-second-chance-chip"
+                        type="button"
+                        className="second-chance-chip"
+                        onClick={handleStartSecondChance}
+                      >
+                        <Sparkles size={12} />
+                        Andra chansen ({secondChanceRemainingCount || partnerUnmatchedLikesCount})
+                      </button>
+                    ) : (
+                      <span>
+                        {totalSeenCount} av {allNames.length} sedda
+                      </span>
+                    )}
+                  </>
+                )}
               </div>
             </div>
 
@@ -915,7 +1104,7 @@ export const App: React.FC = () => {
               {currentCard ? (
                 <>
                   <SwipeCard
-                    key={currentCard.id}
+                    key={`${swipeMode}-${currentCard.id}`}
                     currentName={currentCard}
                     nextName={nextCard}
                     surname={activeSurname}
@@ -959,6 +1148,64 @@ export const App: React.FC = () => {
                     </button>
                   </div>
                 </>
+              ) : isSecondChance ? (
+                <div className="empty-card">
+                  <div className="empty-icon">
+                    <Sparkles size={28} />
+                  </div>
+                  <h2>
+                    {secondChanceRemainingCount > 0
+                      ? 'Inga fler i detta filter'
+                      : `Alla ${partnerPossessive} gillade klara!`}
+                  </h2>
+                  <p>
+                    {secondChanceRemainingCount > 0
+                      ? `Det finns ${secondChanceRemainingCount} namn kvar bland ${partnerPossessive} gillade i andra kategorier.`
+                      : partnerUnmatchedLikesCount > 0
+                        ? `Du har nu kollat igenom alla namn som ${partnerLabel} gillade. Vill du titta på era matchningar eller gå igenom de ${partnerUnmatchedLikesCount} kvarvarande en gång till?`
+                        : `Ni har matchat på vartenda namn som ${partnerLabel} gillade!`}
+                  </p>
+                  <div className="btn-row" style={{ width: '100%', flexDirection: 'column' }}>
+                    {secondChanceRemainingCount > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn--heart btn--full"
+                        onClick={() => {
+                          setGenderFilter('alla');
+                          setOriginFilter('alla');
+                        }}
+                      >
+                        Visa alla {partnerPossessive} gillade ({secondChanceRemainingCount})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn--heart btn--full"
+                      onClick={() => setActiveTab('matches')}
+                    >
+                      <Sparkles size={16} />
+                      Se matchningar ({matches.length})
+                    </button>
+                    {secondChanceRemainingCount === 0 && partnerUnmatchedLikesCount > 0 && (
+                      <button
+                        id="restart-second-chance-btn"
+                        type="button"
+                        className="btn btn--secondary btn--full"
+                        onClick={handleRestartSecondChance}
+                      >
+                        <RotateCcw size={15} />
+                        Swipa igen på resterande ({partnerUnmatchedLikesCount})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--full"
+                      onClick={() => setSwipeMode('normal')}
+                    >
+                      Tillbaka till alla namn
+                    </button>
+                  </div>
+                </div>
               ) : (
                 <div className="empty-card">
                   <div className="empty-icon">
@@ -971,14 +1218,27 @@ export const App: React.FC = () => {
                   </h2>
                   <p>
                     {totalSeenCount >= allNames.length
-                      ? 'Ni har gått igenom hela namnlistan. Kika in era matchningar eller lägg till egna namnförslag!'
+                      ? partnerMember && partnerUnmatchedLikesCount > 0
+                        ? `Ni har gått igenom hela listan! Testa Andra chansen för att swipa igen på bara de ${partnerUnmatchedLikesCount} namn ${partnerLabel} gillade.`
+                        : 'Ni har gått igenom hela namnlistan. Kika in era matchningar eller lägg till egna namnförslag!'
                       : 'Byt filter ovan för att se fler namn — redan swipade namn visas aldrig igen.'}
                   </p>
-                  <div className="btn-row" style={{ width: '100%' }}>
+                  <div className="btn-row" style={{ width: '100%', flexDirection: 'column' }}>
+                    {partnerMember && partnerUnmatchedLikesCount > 0 && (
+                      <button
+                        id="empty-second-chance-btn"
+                        type="button"
+                        className="btn btn--heart btn--full"
+                        onClick={handleStartSecondChance}
+                      >
+                        <Sparkles size={16} />
+                        Andra chansen: {partnerPossessive} gillade ({partnerUnmatchedLikesCount})
+                      </button>
+                    )}
                     {(genderFilter !== 'alla' || originFilter !== 'alla') && (
                       <button
                         type="button"
-                        className="btn btn--secondary"
+                        className="btn btn--secondary btn--full"
                         onClick={() => {
                           setGenderFilter('alla');
                           setOriginFilter('alla');
@@ -989,7 +1249,11 @@ export const App: React.FC = () => {
                     )}
                     <button
                       type="button"
-                      className="btn btn--heart"
+                      className={`btn ${
+                        partnerMember && partnerUnmatchedLikesCount > 0
+                          ? 'btn--secondary'
+                          : 'btn--heart'
+                      } btn--full`}
                       onClick={() => setActiveTab('matches')}
                     >
                       <Sparkles size={16} />
@@ -1009,8 +1273,11 @@ export const App: React.FC = () => {
             surname={activeSurname}
             partnerName={partnerMember?.displayName}
             isConnectedToRoom={Boolean(roomCode && firebaseConfig)}
+            partnerUnmatchedLikesCount={partnerUnmatchedLikesCount}
+            secondChanceRemainingCount={secondChanceRemainingCount}
             onToggleFavorite={handleToggleFavorite}
             onOpenCoupleTab={() => setActiveTab('couple')}
+            onStartSecondChance={handleStartSecondChance}
           />
         )}
 
